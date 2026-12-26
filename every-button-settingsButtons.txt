@@ -1,0 +1,8 @@
+
+com.twtrubiks.treesay.EveryButtonTest:.
+
+Time: 48.842
+
+OK (1 test)
+
+

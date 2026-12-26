@@ -1,0 +1,421 @@
+--------- beginning of system
+12-26 04:10:46.885  1856  4964 I ActivityManager: START u0 {flg=0x10000000 cmp=com.twtrubiks.treesay/.MainActivity} from uid 2000
+--------- beginning of main
+12-26 04:10:46.994  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@f90cb97)
+12-26 04:10:46.994  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@f90cb97)
+12-26 04:10:47.029  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:10:47.036  1856  1873 I ActivityManager: Start proc 6606:com.twtrubiks.treesay/u0a67 for activity com.twtrubiks.treesay/.MainActivity
+12-26 04:10:47.039  6606  6606 W trubiks.treesa: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:10:47.107  6606  6606 D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
+12-26 04:10:47.143  6606  6606 D WM-Schedulers: Created SystemJobScheduler and enabled SystemJobService
+12-26 04:10:47.149  6606  6622 D WM-ForceStopRunnable: The default process name was not specified.
+12-26 04:10:47.156  6606  6622 D WM-ForceStopRunnable: Performing cleanup operations.
+12-26 04:10:47.196  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:10:47.251  6606  6606 D OpenGLRenderer: Skia GL Pipeline
+12-26 04:10:47.258  6606  6622 D WM-ForceStopRunnable: Application was force-stopped, rescheduling.
+12-26 04:10:47.265  1704  1737 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-26 04:10:47.353  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:10:47.357  4967  4995 D EGL_emulation: eglMakeCurrent: 0x7809d783d220: ver 3 0 (tinfo 0x7809d780d6c0)
+12-26 04:10:47.479  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:10:47.480  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:10:47.480  6606  6626 D         : HostConnection::get() New Host Connection established 0x7809ddf48a00, tid 6626
+12-26 04:10:47.483  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:10:47.509  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+12-26 04:10:47.509  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setTranslationX(F)Z (dark greylist, linking)
+12-26 04:10:47.509  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setScaleY(F)Z (dark greylist, linking)
+12-26 04:10:47.509  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->getMatrix(Landroid/graphics/Matrix;)V (dark greylist, linking)
+12-26 04:10:47.509  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-26 04:10:47.511  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setCameraDistance(F)Z (dark greylist, linking)
+12-26 04:10:47.511  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+12-26 04:10:47.511  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+12-26 04:10:47.511  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+12-26 04:10:47.511  6606  6606 I chatty  : uid=10067(com.twtrubiks.treesay) identical 1 line
+12-26 04:10:47.511  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+12-26 04:10:47.511  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-26 04:10:47.511  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-26 04:10:47.511  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setRotationX(F)Z (dark greylist, linking)
+12-26 04:10:47.512  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setAlpha(F)Z (dark greylist, linking)
+12-26 04:10:47.512  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setElevation(F)Z (dark greylist, linking)
+12-26 04:10:47.512  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setRotation(F)Z (dark greylist, linking)
+12-26 04:10:47.512  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setRotationY(F)Z (dark greylist, linking)
+12-26 04:10:47.512  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setTranslationY(F)Z (dark greylist, linking)
+12-26 04:10:47.513  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setOutline(Landroid/graphics/Outline;)Z (dark greylist, linking)
+12-26 04:10:47.513  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setScaleX(F)Z (dark greylist, linking)
+12-26 04:10:47.513  6606  6626 I ConfigStore: android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasWideColorDisplay retrieved: 0
+12-26 04:10:47.514  6606  6626 I ConfigStore: android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasHDRDisplay retrieved: 0
+12-26 04:10:47.514  6606  6626 I OpenGLRenderer: Initialized EGL, version 1.4
+12-26 04:10:47.514  6606  6626 D OpenGLRenderer: Swap behavior 1
+12-26 04:10:47.514  6606  6606 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+12-26 04:10:47.536  6606  6626 D EGL_emulation: eglCreateContext: 0x7809ddfe7420: maj 3 min 0 rcv 3
+12-26 04:10:47.542  6606  6626 D EGL_emulation: eglMakeCurrent: 0x7809ddfe7420: ver 3 0 (tinfo 0x7809d44fcc80)
+12-26 04:10:47.547  1704  1929 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-26 04:10:47.565  6606  6626 D EGL_emulation: eglMakeCurrent: 0x7809ddfe7420: ver 3 0 (tinfo 0x7809d44fcc80)
+12-26 04:10:47.879  1704  1737 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen com.twtrubiks.treesay#0
+12-26 04:10:47.879  1704  1737 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen com.twtrubiks.treesay#0
+12-26 04:10:47.880  1856  1879 I ActivityManager: Displayed com.twtrubiks.treesay/.MainActivity: +838ms
+12-26 04:10:47.894  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:10:47.926  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:10:47.996  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@1f85995)
+12-26 04:10:48.000  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@1f85995)
+12-26 04:10:48.993  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@2e6769b)
+12-26 04:10:48.993  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@2e6769b)
+12-26 04:10:49.424  1856  1931 I InputReader: Reconfiguring input devices.  changes=0x00000010
+12-26 04:10:49.427  1856  1856 I Telecom : DefaultDialerCache: Refreshing default dialer for user 0: now com.android.dialer: DDC.oR@AL4
+12-26 04:10:49.441  1856  1870 W VoiceInteractionManagerService: no available voice interaction services found for user 0
+12-26 04:10:49.447  2100  2100 D CarrierSvcBindHelper: No carrier app for: 0
+12-26 04:10:49.455  1749  1756 D hwcomposer: hw_composer sent 18 syncs in 80s
+12-26 04:10:49.993  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@b25ea38)
+12-26 04:10:49.994  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@b25ea38)
+12-26 04:10:50.440  1856  1975 E TaskPersister: File error accessing recents directory (directory doesn't exist?).
+12-26 04:10:50.929  1704  1734 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-26 04:10:50.930  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:10:50.956  6637  6637 D         : HostConnection::get() New Host Connection established 0x768f9f02ee40, tid 6637
+12-26 04:10:50.993  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@bd1fa11)
+12-26 04:10:50.994  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@bd1fa11)
+12-26 04:10:51.282  6639  6639 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:10:51.285  6639  6639 I app_process: RelocateImage: /system/bin/patchoat --input-image-location=/system/framework/boot.art --output-image-directory=/data/local/tmp/dalvik-cache/x86_64 --instruction-set=x86_64 --base-offset-delta=6762496
+12-26 04:10:51.448  6639  6639 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:10:51.449  6639  6639 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:10:51.451  6639  6639 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:10:51.464  6639  6639 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 04:10:51.469  1856  1856 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+12-26 04:10:51.994  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@6b71e4)
+12-26 04:10:51.994  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@6b71e4)
+12-26 04:10:52.502  6639  6639 W AccessibilityNodeInfoDumper: Fetch time: 4ms
+12-26 04:10:52.505  1856  2902 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@cbed776
+12-26 04:10:52.505  1856  1856 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+12-26 04:10:52.513  6639  6639 D AndroidRuntime: Shutting down VM
+12-26 04:10:52.524  6606  6611 I trubiks.treesa: Compiler allocated 4MB to compile u2 v91.t(int)
+12-26 04:10:52.577  6606  6655 D ProfileInstaller: Installing profile for com.twtrubiks.treesay
+12-26 04:10:52.642  6656  6656 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:10:52.667  6656  6656 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:10:52.668  6656  6656 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:10:52.680  6656  6656 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:10:52.682  6656  6656 I Input   : injectMotionEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=720.0, y[0]=2240.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=905363, downTime=905363, deviceId=0, source=0x1002 }
+12-26 04:10:52.687  6656  6656 I Input   : injectMotionEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=720.0, y[0]=2240.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=905363, downTime=905363, deviceId=0, source=0x1002 }
+12-26 04:10:52.689  1856  2902 D AutofillManagerServiceImpl: Reset component for user 0 ()
+12-26 04:10:52.692  6656  6656 D AndroidRuntime: Shutting down VM
+12-26 04:10:52.716  5007  5007 I LatinIME: Starting input. Cursor position = 0,0
+12-26 04:10:52.845  6666  6666 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:10:52.898  6666  6666 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:10:52.900  6666  6666 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:10:52.930  6666  6666 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:10:52.934  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_R, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:52.994  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@6e7886f)
+12-26 04:10:52.995  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@6e7886f)
+12-26 04:10:53.063  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17489920
+12-26 04:10:53.064  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 40960
+12-26 04:10:53.065  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17489920
+12-26 04:10:53.066  1565  2202 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17489920
+12-26 04:10:53.101  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_R, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.101  5007  5174 D EGL_emulation: eglMakeCurrent: 0x7809d783eb20: ver 3 0 (tinfo 0x7809d796e780)
+12-26 04:10:53.131  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 40960
+12-26 04:10:53.298  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.479  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.674  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_L, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.681  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_L, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.683  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.685  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.688  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_A, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.691  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_A, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.693  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.751  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.827  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.890  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.972  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_MINUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:53.996  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@66a0a26)
+12-26 04:10:53.997  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@66a0a26)
+12-26 04:10:54.105  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_MINUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.114  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.119  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.159  6606  6611 I trubiks.treesa: Compiler allocated 6MB to compile void sb0.o(dl0, uz0, jz0, java.time.LocalDate, jz0, yz0, h11, int)
+12-26 04:10:54.360  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_M, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.366  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_M, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.367  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_O, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.369  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_O, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.370  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_K, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.371  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_K, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.374  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.444  6666  6666 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=905618, downTime=905618, deviceId=-1, source=0x101 }
+12-26 04:10:54.505  6666  6666 D AndroidRuntime: Shutting down VM
+12-26 04:10:54.770  6684  6684 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:10:54.837  6684  6684 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:10:54.838  6684  6684 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:10:54.863  6684  6684 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:10:54.864  6684  6684 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=907547, downTime=907547, deviceId=-1, source=0x101 }
+12-26 04:10:54.868  6684  6684 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_BACK, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=907547, downTime=907547, deviceId=-1, source=0x101 }
+12-26 04:10:54.868  1856  1872 D AutofillManagerService: onBackKeyPressed()
+12-26 04:10:54.872  6684  6684 D AndroidRuntime: Shutting down VM
+12-26 04:10:54.885  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 40960
+12-26 04:10:54.905  5007  5174 D EGL_emulation: eglMakeCurrent: 0x7809d783eb20: ver 3 0 (tinfo 0x7809d796e780)
+12-26 04:10:54.971  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 40960
+12-26 04:10:54.996  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@f9ae958)
+12-26 04:10:54.999  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@f9ae958)
+12-26 04:10:55.971  6694  6694 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:10:55.996  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@a1e5ab1)
+12-26 04:10:55.996  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@a1e5ab1)
+12-26 04:10:55.997  6694  6694 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:10:55.998  6694  6694 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:10:56.009  6694  6694 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:10:56.011  6694  6694 I Input   : injectMotionEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=1170.0, y[0]=2433.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=908692, downTime=908692, deviceId=0, source=0x1002 }
+12-26 04:10:56.014  6694  6694 I Input   : injectMotionEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=1170.0, y[0]=2433.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=908692, downTime=908692, deviceId=0, source=0x1002 }
+12-26 04:10:56.019  6694  6694 D AndroidRuntime: Shutting down VM
+12-26 04:10:56.021  1555  3199 W audio_hw_generic: Not supplying enough data to HAL, expected position 18644573 , only wrote 18644400
+12-26 04:10:56.130  6606  6611 I trubiks.treesa: Compiler allocated 6MB to compile void sb0.o(dl0, uz0, jz0, java.time.LocalDate, jz0, yz0, h11, int)
+12-26 04:10:56.996  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@2dfc317)
+12-26 04:10:56.996  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@2dfc317)
+12-26 04:10:57.996  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@1814304)
+12-26 04:10:57.997  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@1814304)
+12-26 04:10:58.136  6704  6704 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:10:58.193  6704  6704 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:10:58.199  6704  6704 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:10:58.214  6704  6704 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:10:58.216  6704  6704 I Input   : injectMotionEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=1095.0, y[0]=543.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=910898, downTime=910898, deviceId=0, source=0x1002 }
+12-26 04:10:58.220  6704  6704 I Input   : injectMotionEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=1095.0, y[0]=543.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=910898, downTime=910898, deviceId=0, source=0x1002 }
+12-26 04:10:58.225  6704  6704 D AndroidRuntime: Shutting down VM
+12-26 04:10:58.996  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@4b8fb22)
+12-26 04:10:58.997  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@4b8fb22)
+12-26 04:10:59.996  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@d9379b3)
+12-26 04:10:59.997  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@d9379b3)
+12-26 04:11:00.001  1856  1870 E memtrack: Couldn't load memtrack module
+12-26 04:11:00.001  1856  1870 W android.os.Debug: failed to get memory consumption info: -1
+12-26 04:11:00.013  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:11:00.309  6715  6715 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:11:00.339  6715  6715 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:11:00.340  6715  6715 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:00.341  6715  6715 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:00.352  6715  6715 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 04:11:00.358  1856  1856 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+12-26 04:11:00.997  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@ac1fe0f)
+12-26 04:11:00.997  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@ac1fe0f)
+12-26 04:11:01.374  6715  6715 W AccessibilityNodeInfoDumper: Fetch time: 3ms
+12-26 04:11:01.375  1856  1986 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@5d4aee9
+12-26 04:11:01.375  1856  1856 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+12-26 04:11:01.381  6715  6715 D AndroidRuntime: Shutting down VM
+12-26 04:11:01.393  6606  6611 I trubiks.treesa: Compiler allocated 4MB to compile u2 v91.t(int)
+12-26 04:11:01.406  1555  1555 W audio_hw_generic: Not supplying enough data to HAL, expected position 19159366 , only wrote 18902880
+12-26 04:11:01.496  6729  6729 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:11:01.522  6729  6729 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:11:01.523  6729  6729 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:01.534  6729  6729 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:11:01.537  6729  6729 I Input   : injectMotionEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=720.0, y[0]=1272.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=914218, downTime=914218, deviceId=0, source=0x1002 }
+12-26 04:11:01.540  6729  6729 I Input   : injectMotionEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=720.0, y[0]=1272.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=914218, downTime=914218, deviceId=0, source=0x1002 }
+12-26 04:11:01.546  6729  6729 D AndroidRuntime: Shutting down VM
+12-26 04:11:01.563  5007  5007 I LatinIME: Starting input. Cursor position = 0,0
+12-26 04:11:01.714  6739  6739 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:11:01.774  6739  6739 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:11:01.775  6739  6739 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:01.805  6739  6739 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:11:01.811  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:01.828  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 40960
+12-26 04:11:01.846  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17489920
+12-26 04:11:01.867  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17489920
+12-26 04:11:01.885  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 40960
+12-26 04:11:01.889  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17489920
+12-26 04:11:01.890  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:11:01.945  5007  5174 D EGL_emulation: eglMakeCurrent: 0x7809d783eb20: ver 3 0 (tinfo 0x7809d796e780)
+12-26 04:11:01.950  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.001  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@9c75888)
+12-26 04:11:02.002  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@9c75888)
+12-26 04:11:02.099  1704  1926 W SurfaceFlinger: Attempting to set client state on removed layer: Surface(name=25a1a90 InputMethod)/@0x3b8bdfd - animation-leash#0
+12-26 04:11:02.099  1704  1926 W SurfaceFlinger: Attempting to destroy on removed layer: Surface(name=25a1a90 InputMethod)/@0x3b8bdfd - animation-leash#0
+12-26 04:11:02.119  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_K, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.175  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_K, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.176  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_MINUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.182  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_MINUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.240  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_A, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.300  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_A, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.387  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_N, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.436  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_N, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.504  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_T, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.625  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_T, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.629  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_MINUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.630  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_MINUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.635  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_R, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.640  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_R, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.703  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.820  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.821  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_L, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.827  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_L, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:02.944  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.006  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@d6e35a3)
+12-26 04:11:03.007  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@d6e35a3)
+12-26 04:11:03.014  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.015  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_A, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.019  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_A, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.021  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.022  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.023  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.028  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.033  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_MINUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.097  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_MINUS, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.160  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.275  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_S, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.279  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_M, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.280  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_M, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.282  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_O, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.285  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_O, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.350  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_K, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.468  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_K, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.470  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.472  6739  6739 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_E, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=914494, downTime=914494, deviceId=-1, source=0x101 }
+12-26 04:11:03.473  6739  6739 D AndroidRuntime: Shutting down VM
+12-26 04:11:03.641  6749  6749 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:11:03.689  6749  6749 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:11:03.690  6749  6749 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:03.706  6749  6749 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:11:03.726  6749  6749 I Input   : injectMotionEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=300.0, y[0]=1524.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=916393, downTime=916393, deviceId=0, source=0x1002 }
+12-26 04:11:03.731  6749  6749 I Input   : injectMotionEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=300.0, y[0]=1524.0, toolType[0]=TOOL_TYPE_UNKNOWN, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=916393, downTime=916393, deviceId=0, source=0x1002 }
+12-26 04:11:03.738  6749  6749 D AndroidRuntime: Shutting down VM
+12-26 04:11:03.744  1555  3199 W audio_hw_generic: Not supplying enough data to HAL, expected position 18903117 , only wrote 18902880
+12-26 04:11:03.746  6606  6623 D NetworkSecurityConfig: No Network Security Config specified, using platform default
+12-26 04:11:03.795  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 40960
+12-26 04:11:03.832  5007  5174 D EGL_emulation: eglMakeCurrent: 0x7809d783eb20: ver 3 0 (tinfo 0x7809d796e780)
+12-26 04:11:03.864  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 40960
+12-26 04:11:04.005  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@8f7482a)
+12-26 04:11:04.007  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@8f7482a)
+12-26 04:11:05.003  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@3c2b61b)
+12-26 04:11:05.003  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@3c2b61b)
+12-26 04:11:05.880  6769  6769 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:11:05.910  6769  6769 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:11:05.911  6769  6769 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:05.911  6769  6769 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:05.924  6769  6769 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 04:11:05.930  1856  1856 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+12-26 04:11:06.003  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@899bcf6)
+12-26 04:11:06.004  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@899bcf6)
+12-26 04:11:06.947  6769  6769 W AccessibilityNodeInfoDumper: Fetch time: 3ms
+12-26 04:11:06.947  1856  3931 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@145f3b8
+12-26 04:11:06.948  1856  1856 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+12-26 04:11:06.952  6769  6769 D AndroidRuntime: Shutting down VM
+12-26 04:11:06.954  1555  1555 W audio_hw_generic: Not supplying enough data to HAL, expected position 19209048 , only wrote 19056960
+12-26 04:11:07.003  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@6429364)
+12-26 04:11:07.004  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@6429364)
+12-26 04:11:07.031  1704  1737 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-26 04:11:07.031  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:07.051  6785  6785 D         : HostConnection::get() New Host Connection established 0x75394562ee40, tid 6785
+12-26 04:11:07.366  6787  6787 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:11:07.392  6787  6787 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:11:07.393  6787  6787 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:07.404  6787  6787 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 04:11:07.404  6787  6787 I Input   : injectKeyEvent: KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_HOME, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=920088, downTime=920088, deviceId=-1, source=0x101 }
+12-26 04:11:07.406  6787  6787 I Input   : injectKeyEvent: KeyEvent { action=ACTION_UP, keyCode=KEYCODE_HOME, scanCode=0, metaState=0, flags=0x0, repeatCount=0, eventTime=920088, downTime=920088, deviceId=-1, source=0x101 }
+12-26 04:11:07.407  1856  1877 D AutofillManagerService: Close system dialogs
+12-26 04:11:07.408  1998  1998 V StatusBar: mStatusBarWindow: com.android.systemui.statusbar.phone.StatusBarWindowView{c844c8c V.ED..... ........ 0,0-1440,84} canPanelBeCollapsed(): false
+12-26 04:11:07.408  1856  1930 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10200000 cmp=com.android.launcher3/.Launcher (has extras)} from uid 1000
+12-26 04:11:07.408  1998  1998 I vol.Events: writeEvent dismiss_dialog volume_controller
+12-26 04:11:07.417  6787  6787 D AndroidRuntime: Shutting down VM
+12-26 04:11:07.418  6606  6626 D EGL_emulation: eglMakeCurrent: 0x7809ddfe7420: ver 3 0 (tinfo 0x7809d44fcc80)
+12-26 04:11:07.443  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:07.451  1565  1565 I chatty  : uid=1000(system) allocator@2.0-s identical 1 line
+12-26 04:11:07.454  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:07.484  4967  4995 D EGL_emulation: eglMakeCurrent: 0x7809d783d220: ver 3 0 (tinfo 0x7809d780d6c0)
+12-26 04:11:07.550  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:11:07.560  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:07.611  1704  2317 W SurfaceFlinger: Attempting to set client state on removed layer: com.twtrubiks.treesay/com.twtrubiks.treesay.MainActivity#0
+12-26 04:11:07.611  1704  2317 W SurfaceFlinger: Attempting to destroy on removed layer: com.twtrubiks.treesay/com.twtrubiks.treesay.MainActivity#0
+12-26 04:11:07.613  1998  2375 D         : HostConnection::get() New Host Connection established 0x7809d7849200, tid 2375
+12-26 04:11:07.613  1704  1926 W SurfaceFlinger: Attempting to set client state on removed layer: com.twtrubiks.treesay/com.twtrubiks.treesay.MainActivity#0
+12-26 04:11:07.613  1704  1926 W SurfaceFlinger: Attempting to destroy on removed layer: com.twtrubiks.treesay/com.twtrubiks.treesay.MainActivity#0
+12-26 04:11:07.619  1704  2317 W SurfaceFlinger: Attempting to set client state on removed layer: Surface(name=AppWindowToken{75ce340 token=Token{1f90ec3 ActivityRecord{9327a72 u0 com.android.launcher3/.Launcher t5}}})/@0x5d92c9 - animation-leash#0
+12-26 04:11:07.619  1704  2317 W SurfaceFlinger: Attempting to set client state on removed layer: Surface(name=AppWindowToken{f0b19f9 token=Token{fa178c0 ActivityRecord{3c48a43 u0 com.twtrubiks.treesay/.MainActivity t25}}})/@0x5e97369 - animation-leash#0
+12-26 04:11:07.619  1704  2317 W SurfaceFlinger: Attempting to destroy on removed layer: Surface(name=AppWindowToken{75ce340 token=Token{1f90ec3 ActivityRecord{9327a72 u0 com.android.launcher3/.Launcher t5}}})/@0x5d92c9 - animation-leash#0
+12-26 04:11:07.619  1704  2317 W SurfaceFlinger: Attempting to destroy on removed layer: Surface(name=AppWindowToken{f0b19f9 token=Token{fa178c0 ActivityRecord{3c48a43 u0 com.twtrubiks.treesay/.MainActivity t25}}})/@0x5e97369 - animation-leash#0
+12-26 04:11:07.623  1856  4513 I OpenGLRenderer: Initialized EGL, version 1.4
+12-26 04:11:07.623  1856  4513 D OpenGLRenderer: Swap behavior 1
+12-26 04:11:07.673  1856  4513 D EGL_emulation: eglCreateContext: 0x7809c00fd800: maj 3 min 0 rcv 3
+12-26 04:11:07.695  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:11:07.698  1856  4513 D EGL_emulation: eglMakeCurrent: 0x7809c00fd800: ver 3 0 (tinfo 0x7809b5476180)
+12-26 04:11:08.005  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@c86a071)
+12-26 04:11:08.006  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@c86a071)
+12-26 04:11:09.004  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@29aee56)
+12-26 04:11:09.004  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@29aee56)
+12-26 04:11:09.478  1856  5232 I ActivityManager: Killing 6606:com.twtrubiks.treesay/u0a67 (adj 700): kill background
+12-26 04:11:09.482  1856  1874 W libprocessgroup: kill(-6606, 9) failed: No such process
+12-26 04:11:09.511  1856  5232 I ActivityManager: START u0 {flg=0x10000000 cmp=com.twtrubiks.treesay/.MainActivity} from uid 2000
+12-26 04:11:09.523  6809  6809 W trubiks.treesa: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:11:09.526  1856  1874 W libprocessgroup: kill(-6606, 9) failed: No such process
+12-26 04:11:09.527  1856  1930 W InputDispatcher: channel '582b0c6 com.twtrubiks.treesay/com.twtrubiks.treesay.MainActivity (server)' ~ Consumer closed input channel or an error occurred.  events=0x9
+12-26 04:11:09.527  1856  1930 E InputDispatcher: channel '582b0c6 com.twtrubiks.treesay/com.twtrubiks.treesay.MainActivity (server)' ~ Channel is unrecoverably broken and will be disposed!
+12-26 04:11:09.527  1705  1705 I Zygote  : Process 6606 exited due to signal (9)
+12-26 04:11:09.533  1856  1873 I ActivityManager: Start proc 6809:com.twtrubiks.treesay/u0a67 for activity com.twtrubiks.treesay/.MainActivity
+12-26 04:11:09.566  1856  1874 W libprocessgroup: kill(-6606, 9) failed: No such process
+12-26 04:11:09.566  1856  1874 I libprocessgroup: Successfully killed process cgroup uid 10067 pid 6606 in 84ms
+12-26 04:11:09.578  1856  2416 I WindowManager: WIN DEATH: Window{582b0c6 u0 com.twtrubiks.treesay/com.twtrubiks.treesay.MainActivity}
+12-26 04:11:09.578  1856  2416 W InputDispatcher: Attempted to unregister already unregistered input channel '582b0c6 com.twtrubiks.treesay/com.twtrubiks.treesay.MainActivity (server)'
+12-26 04:11:09.586  1856  1879 W ActivityManager: setHasOverlayUi called on unknown pid: 6606
+12-26 04:11:09.598  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:09.604  6809  6809 D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
+12-26 04:11:09.662  6809  6809 D WM-Schedulers: Created SystemJobScheduler and enabled SystemJobService
+12-26 04:11:09.667  6809  6825 D WM-ForceStopRunnable: The default process name was not specified.
+12-26 04:11:09.667  6809  6825 D WM-ForceStopRunnable: Performing cleanup operations.
+12-26 04:11:09.742  6809  6809 D OpenGLRenderer: Skia GL Pipeline
+12-26 04:11:09.820  1704  1926 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-26 04:11:09.901  4967  4995 D EGL_emulation: eglMakeCurrent: 0x7809d783d220: ver 3 0 (tinfo 0x7809d780d6c0)
+12-26 04:11:09.918  1704  1926 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen com.twtrubiks.treesay#0
+12-26 04:11:09.918  1704  1926 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen com.twtrubiks.treesay#0
+12-26 04:11:09.956  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:11:09.968  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:11:10.004  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@4504fb6)
+12-26 04:11:10.004  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@4504fb6)
+12-26 04:11:10.088  6809  6828 D         : HostConnection::get() New Host Connection established 0x7809d7848d80, tid 6828
+12-26 04:11:10.088  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:10.090  6809  6828 I ConfigStore: android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasWideColorDisplay retrieved: 0
+12-26 04:11:10.090  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:10.090  6809  6828 I ConfigStore: android::hardware::configstore::V1_0::ISurfaceFlingerConfigs::hasHDRDisplay retrieved: 0
+12-26 04:11:10.090  6809  6828 I OpenGLRenderer: Initialized EGL, version 1.4
+12-26 04:11:10.090  6809  6828 D OpenGLRenderer: Swap behavior 1
+12-26 04:11:10.091  6809  6828 D EGL_emulation: eglCreateContext: 0x7809d783dea0: maj 3 min 0 rcv 3
+12-26 04:11:10.091  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:10.095  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:11:10.099  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+12-26 04:11:10.099  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setTranslationX(F)Z (dark greylist, linking)
+12-26 04:11:10.099  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setScaleY(F)Z (dark greylist, linking)
+12-26 04:11:10.099  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->getMatrix(Landroid/graphics/Matrix;)V (dark greylist, linking)
+12-26 04:11:10.099  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-26 04:11:10.099  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setCameraDistance(F)Z (dark greylist, linking)
+12-26 04:11:10.100  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+12-26 04:11:10.100  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+12-26 04:11:10.100  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+12-26 04:11:10.100  6809  6809 I chatty  : uid=10067(com.twtrubiks.treesay) identical 1 line
+12-26 04:11:10.100  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+12-26 04:11:10.100  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-26 04:11:10.100  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-26 04:11:10.100  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setRotationX(F)Z (dark greylist, linking)
+12-26 04:11:10.100  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setAlpha(F)Z (dark greylist, linking)
+12-26 04:11:10.101  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setElevation(F)Z (dark greylist, linking)
+12-26 04:11:10.101  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setRotation(F)Z (dark greylist, linking)
+12-26 04:11:10.101  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setRotationY(F)Z (dark greylist, linking)
+12-26 04:11:10.101  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setTranslationY(F)Z (dark greylist, linking)
+12-26 04:11:10.101  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setOutline(Landroid/graphics/Outline;)Z (dark greylist, linking)
+12-26 04:11:10.101  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->setScaleX(F)Z (dark greylist, linking)
+12-26 04:11:10.101  6809  6809 W trubiks.treesa: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+12-26 04:11:10.106  6809  6828 D EGL_emulation: eglMakeCurrent: 0x7809d783dea0: ver 3 0 (tinfo 0x7809d78fb4c0)
+12-26 04:11:10.130  1998  2248 D EGL_emulation: eglMakeCurrent: 0x7809c6453f00: ver 3 0 (tinfo 0x7809d5f88420)
+12-26 04:11:10.167  1704  1734 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-26 04:11:10.187  6809  6828 D EGL_emulation: eglMakeCurrent: 0x7809d783dea0: ver 3 0 (tinfo 0x7809d78fb4c0)
+12-26 04:11:10.391  1856  1879 I ActivityManager: Displayed com.twtrubiks.treesay/.MainActivity: +875ms
+12-26 04:11:11.004  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@a342b8d)
+12-26 04:11:11.005  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@a342b8d)
+12-26 04:11:12.004  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@989b142)
+12-26 04:11:12.005  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@989b142)
+12-26 04:11:12.620  1856  1975 E TaskPersister: File error accessing recents directory (directory doesn't exist?).
+12-26 04:11:13.005  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@c4f389)
+12-26 04:11:13.005  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@c4f389)
+12-26 04:11:13.474  6835  6835 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 04:11:13.501  6835  6835 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-26 04:11:13.502  6835  6835 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:13.502  6835  6835 I app_process: The ClassLoaderContext is a special shared library.
+12-26 04:11:13.514  6835  6835 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 04:11:13.519  1856  1856 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+12-26 04:11:14.004  1718  1830 E storaged: getDiskStats failed with result NOT_SUPPORTED and size 0
+12-26 04:11:14.005  1856  5801 I GnssLocationProvider: WakeLock acquired by sendMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@f01f3bc)
+12-26 04:11:14.005  1856  1870 I GnssLocationProvider: WakeLock released by handleMessage(REPORT_SV_STATUS, 0, com.android.server.location.GnssLocationProvider$SvStatusInfo@f01f3bc)
+12-26 04:11:14.540  6835  6835 W AccessibilityNodeInfoDumper: Fetch time: 3ms
+12-26 04:11:14.540  1856  1910 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@b059f8e
+12-26 04:11:14.542  1856  1856 V SettingsProvider: Notifying for 0: content://settings/secure/accessibility_enabled
+12-26 04:11:14.546  6835  6835 D AndroidRuntime: Shutting down VM
+12-26 04:11:14.556  6809  6814 I trubiks.treesa: Compiler allocated 4MB to compile u2 v91.t(int)
+12-26 04:11:14.629  1704  1734 E SurfaceFlinger: ro.sf.lcd_density must be defined as a build property
+12-26 04:11:14.629  1565  1565 D gralloc_ranchu: gralloc_alloc: Creating ashmem region of size 17973248
+12-26 04:11:14.649  6851  6851 D         : HostConnection::get() New Host Connection established 0x73e87642ee40, tid 6851

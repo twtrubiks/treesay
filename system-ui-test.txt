@@ -1,0 +1,8 @@
+
+com.twtrubiks.treesay.SystemUiTest:...
+
+Time: 121.724
+
+OK (3 tests)
+
+

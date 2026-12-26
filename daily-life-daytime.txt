@@ -1,0 +1,8 @@
+
+com.twtrubiks.treesay.DailyLifeTest:.
+
+Time: 41.335
+
+OK (1 test)
+
+

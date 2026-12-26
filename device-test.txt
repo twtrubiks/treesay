@@ -1,0 +1,8 @@
+
+com.twtrubiks.treesay.DeviceTest:.........
+
+Time: 1.826
+
+OK (9 tests)
+
+

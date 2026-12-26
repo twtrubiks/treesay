@@ -1,0 +1,8 @@
+
+com.twtrubiks.treesay.OvernightTest:.
+
+Time: 86,393.452
+
+OK (1 test)
+
+
