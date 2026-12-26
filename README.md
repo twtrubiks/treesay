@@ -152,7 +152,9 @@ AI 按 Claude API 用量計費，**一天一次種樹，一週一次週報**。�
 每天種樹、不附照片，一個月約 US$0.5～0.7；每天附兩張照片約 US$1。
 照片送出前會縮到標準解析度（原圖不動），不縮的話一張就要 US$0.019，幾乎等於一次種樹。
 
-預設檔次：種樹用 `claude-opus-5-5`、週報用 `claude-sonnet-5-5`，effort 都是 `medium`。
+預設檔次：種樹用 `claude-opus-5-6`、週報用 `claude-sonnet-5-6`，effort 都是 `medium`。
+Opus 5.6 要求 API 組織保留資料 30 天，設成零保留（ZDR）的組織會被拒絕，
+請在 `.env` 用 `TREESAY_PLANT_MODEL` 換成別的模型（例如上一代的 `claude-opus-5-5`）。
 
 **想再省一點**：一次種樹的費用裡，模型的思考佔了近四成，使用者的訊息本身只佔零頭，
 所以降 effort 比少說話有效。由省到更省：
@@ -160,7 +162,7 @@ AI 按 Claude API 用量計費，**一天一次種樹，一週一次週報**。�
 ```bash
 TREESAY_PLANT_EFFORT=low            # 種樹少想一點；日記是短文不是推理題，影響有限
 TREESAY_WEEKLY_MODEL=claude-haiku-5-5   # 週報只是濃縮已寫好的日記，小模型就夠
-TREESAY_PLANT_MODEL=claude-sonnet-5-5   # 種樹換小一階的模型，單價減半
+TREESAY_PLANT_MODEL=claude-sonnet-5-6   # 種樹換小一階的模型，單價減半
 ```
 
 effort 可填 `low`、`medium`、`high`、`xhigh`。這些變數寫進 `.env` 就固定下來
@@ -209,7 +211,7 @@ curl -F "file=@treesay-YYYYMMDD.json" http://127.0.0.1:8000/api/import
 - 白天只收集，按「種下今天的樹」才呼叫一次 AI；凌晨 4:00 換日；忘了種的那天 48 小時內可以補種
 - 記憶的界線一樣：只用來理解你，不追蹤進度、不對帳；每一條都看得到、刪得掉
 - prompt、JSON schema、今日問題的題庫逐字相同。網頁版改了 prompt，Android 的測試會失敗提醒
-- 預設檔次一樣（種樹 `claude-opus-5-5`、週報 `claude-sonnet-5-5`，effort 都是 `medium`）
+- 用途分檔一樣：種樹用 `claude-opus-5-6`、週報用 `claude-sonnet-5-6`，effort 都預設 `medium`
 - 「本機」一樣只涵蓋儲存：日記存在手機上，但種樹與週報時，那天的話與照片會送到 Anthropic
 
 ### 不一樣的地方
@@ -218,7 +220,7 @@ curl -F "file=@treesay-YYYYMMDD.json" http://127.0.0.1:8000/api/import
 |---|---|---|
 | 怎麼跑 | 在自己電腦上跑後端，瀏覽器開 `127.0.0.1:8000` | 裝 APK，手機自己呼叫 Claude API，不需要電腦 |
 | API key | 寫在 `.env` 的 `TREESAY_ANTHROPIC_API_KEY` | 在 App 裡貼上，先試一次打得開門，再用 Android Keystore 加密存在手機。沒有 key 也能先寫，第一次按「種下今天的樹」時才要 |
-| 模型與 effort | 環境變數（`TREESAY_PLANT_MODEL` 等） | 「設定」裡直接選 |
+| 模型與 effort | 環境變數（`TREESAY_PLANT_MODEL` 等） | 「設定」裡直接選（組織設成零保留、用不了 Opus 5.6 的話，也在這裡換） |
 | 設定、AI 費用、畫面動態 | 側邊欄底部的小字 | 首頁右上角的「設定」 |
 | 日記存在哪 | `~/.treesay/` | 手機上 App 自己的資料夾，其他 App 讀不到；關掉了 Android 的雲端備份，不會備份到 Google 雲端硬碟 |
 | 備份 | `curl` 打 `/api/export`、`/api/import` | 「設定」→「匯出日記」／「匯入」，用系統的存檔與開檔畫面 |

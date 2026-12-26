@@ -117,8 +117,8 @@ days 表補後來新增的欄位（缺欄位才 ALTER、question 只回填 NULL 
 
 | 用途 | 預設檔次 | 輸入 | 輸出 JSON |
 |---|---|---|---|
-| 種樹 `plant` | `claude-opus-5-5` / `medium` | 當天全部訊息＋照片＋記憶＋近期日記＋`days_ago` | `{diary, emotion, tree_reply, memory[], keywords[]}` |
-| 週報 `weekly` | `claude-sonnet-5-5` / `medium` | 該週所有已種樹的日記＋現有記憶（0 篇則不呼叫） | `{good_things, bad_things, keywords, advice, memories[]}` |
+| 種樹 `plant` | `claude-opus-5-6` / `medium` | 當天全部訊息＋照片＋記憶＋近期日記＋`days_ago` | `{diary, emotion, tree_reply, memory[], keywords[]}` |
+| 週報 `weekly` | `claude-sonnet-5-6` / `medium` | 該週所有已種樹的日記＋現有記憶（0 篇則不呼叫） | `{good_things, bad_things, keywords, advice, memories[]}` |
 
 - 覆寫：`TREESAY_PLANT_MODEL`／`TREESAY_PLANT_EFFORT`／`TREESAY_WEEKLY_MODEL`／
   `TREESAY_WEEKLY_EFFORT`。effort 打錯字會退回預設並在終端機提醒，不會變成種樹失敗
@@ -137,7 +137,7 @@ days 表補後來新增的欄位（缺欄位才 ALTER、question 只回填 NULL 
   送不出去的照片只標記「這次沒能帶給你看」，種樹照常——一張照片不能讓那天永遠種不下去。
 - **照片送出前縮圖**（Pillow）：縮到 Claude 標準解析度等級（長邊 1568px、約 115 萬像素，
   一張約 1,500 token），依 EXIF 轉正後重新編碼（有透明的存 PNG，其餘 JPEG）；本來就夠小、
-  方向正確的原檔照送。Opus 5.5 是高解析度等級，手機原圖一張約 4,700 token、比一次不附照片
+  方向正確的原檔照送。Opus 5.6 是高解析度等級，手機原圖一張約 4,700 token、比一次不附照片
   的種樹還貴，縮圖後約三分之一。縮的只是送出去的那一份，磁碟上的原圖不動。送出前先在本機
   解一次圖，解不開的（損毀、HEIC）直接略過——讓 API 去解的話，壞掉的一張會讓整次請求 400。
 - **沒有工具**：日記內容原樣進 prompt，等同不可信輸入。請求裡不帶任何工具，日記即使
