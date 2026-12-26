@@ -10,16 +10,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
@@ -38,7 +40,7 @@ class DeviceTest {
     fun cleanUp() {
         names.forEach { context.deleteDatabase(it) }
         context.getDatabasePath(names[0]).parentFile
-            ?.listFiles { f -> f.name.startsWith("device-test") && f.name.contains(".bak-") }
+            ?.listFiles { f -> f.name.startsWith("device-test") && (f.name.contains(".bak-") || f.name.contains(".damaged-")) }
             ?.forEach { it.delete() }
         photos.deleteRecursively()
     }
@@ -73,7 +75,7 @@ class DeviceTest {
         diary.send("", NewPhoto(jpeg(800, 600), ".jpg"))
         assertEquals(LocalDate.of(2026, 7, 21), diary.today().day.date)
         assertEquals(DayStatus.PLANTED, diary.plant(LocalDate.of(2026, 7, 21)).status)
-        diary.recordUsage(AiUsage(Purpose.PLANT, "claude-opus-5-5", 1000, 500))
+        diary.recordUsage(AiUsage(Purpose.PLANT, "claude-opus-5-6", 1000, 500))
 
         now = OffsetDateTime.parse("2026-07-22T12:00:00+08:00")
         diary.send("隔天")
@@ -130,10 +132,11 @@ class DeviceTest {
     fun heicPhotoBecomesAnUprightJpeg() {
         val heic = InstrumentationRegistry.getInstrumentation().context.assets.open("portrait.heic").use { it.readBytes() }
         assertNull("HEIC 不能原檔照送", Photos.sniffMediaType(heic))
+        val file = File(context.cacheDir, "portrait.heic").apply { writeBytes(heic) }
         val prepared = requireNotNull(PhotoPrep.prepare(heic)) { "這台的 Android 解不開 HEIC" }
         assertEquals("image/jpeg", prepared.mediaType)
         val sent = BitmapFactory.decodeByteArray(prepared.bytes, 0, prepared.bytes.size)
-        for (bitmap in listOf(sent, requireNotNull(PhotoPrep.thumbnail(heic, 200)))) {
+        for (bitmap in listOf(sent, requireNotNull(runBlocking { PhotoPrep.thumbnail(file, 200) }))) {
             assertTrue("轉正之後是直的：${bitmap.width}x${bitmap.height}", bitmap.height > bitmap.width)
             val left = bitmap.getPixel(bitmap.width / 4, bitmap.height / 2)
             val right = bitmap.getPixel(bitmap.width * 3 / 4, bitmap.height / 2)
@@ -153,7 +156,76 @@ class DeviceTest {
     @Test
     fun brokenPhotoIsSkipped() {
         assertNull(PhotoPrep.prepare(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)))
-        assertNotNull(PhotoPrep.thumbnail(jpeg(2000, 1000), 400))
+        val file = File(context.cacheDir, "broken.jpg").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2)) }
+        assertNull(runBlocking { PhotoPrep.thumbnail(file, 400) })
+        assertNull(runBlocking { PhotoPrep.thumbnail(File(context.cacheDir, "gone.jpg"), 400) })
+    }
+
+    /** 一天貼了二十張手機原圖，首頁一次全部要畫：不能把記憶體撐爆。每張補到 12 MB，全部讀進來要 240 MB。 */
+    @Test
+    fun aDayFullOfBigPhotosFitsInMemory() = runBlocking {
+        val dir = File(context.cacheDir, "big-photos").apply { mkdirs() }
+        try {
+            val picture = jpeg(4000, 3000)
+            val files = (1..20).map { File(dir, "$it.jpg").apply { writeBytes(picture + ByteArray(12_000_000 - picture.size)) } }
+            val shown = files.map { async { PhotoPrep.thumbnail(it, 720) } }.awaitAll()
+            for (bitmap in shown) assertEquals(720, requireNotNull(bitmap).width)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** 日記本壞掉：系統預設會直接刪掉。要留著那一份、說得出來，並且還能繼續寫。 */
+    @Test
+    fun damagedDiaryIsKeptNotDeleted() {
+        val now = OffsetDateTime.parse("2026-07-21T12:00:00+08:00")
+        diary(names[0], { now }) { error("不呼叫 AI") }.send("壞掉之前說的話")
+        val file = context.getDatabasePath(names[0])
+        // 開頭壞掉、後面的內容還在：救得回來的正是這種
+        val broken = file.readBytes().also { bytes -> for (i in 0 until 16) bytes[i] = 0 }
+        file.writeBytes(broken)
+
+        val sql = AndroidSql(context, names[0])
+        val diary = Diary(sql, photos, { _, _, _, _ -> error("不呼叫 AI") }, PhotoPrep::prepare, { now })
+        diary.send("壞掉之後說的話")
+        assertEquals(listOf("壞掉之後說的話"), diary.today().day.messages.map { it.content })
+        assertTrue(File(file.parentFile, sql.damagedCopies().single()).readBytes().contentEquals(broken))
+    }
+
+    /** 開著的途中檔案才壞掉：那一次說樹睡著了，下一次就能繼續寫，不用重開 App。 */
+    @Test
+    fun diaryDamagedWhileOpenRecovers() {
+        val now = OffsetDateTime.parse("2026-07-21T12:00:00+08:00")
+        val sql = AndroidSql(context, names[0])
+        val diary = Diary(sql, photos, { _, _, _, _ -> error("不呼叫 AI") }, PhotoPrep::prepare, { now })
+        diary.send("壞掉之前說的話")
+        RandomAccessFile(context.getDatabasePath(names[0]), "rw").use { it.write(ByteArray(100) { 0x55 }) }
+
+        val e = runCatching { diary.today() }.exceptionOrNull()
+        assertTrue("$e", e is TreeSayException)
+        assertEquals(1, sql.damagedCopies().size)
+        assertEquals(emptyList<MessageView>(), diary.today().day.messages)
+        diary.send("壞掉之後說的話")
+        assertEquals(listOf("壞掉之後說的話"), diary.today().day.messages.map { it.content })
+    }
+
+    /** 手機沒空間：說得出原因、不閃退，先前說的話都還在；清出位置之後照常收。 */
+    @Test
+    fun fullPhoneIsToldNotCrashed() {
+        val now = OffsetDateTime.parse("2026-07-21T12:00:00+08:00")
+        val diary = diary(names[0], { now }) { error("不呼叫 AI") }
+        diary.send("還有空間的時候")
+        val sql = AndroidSql(context, names[0])
+        val pages = sql.query("PRAGMA page_count").single().long("page_count")
+        sql.query("PRAGMA max_page_count = $pages")
+        val full = Diary(sql, photos, { _, _, _, _ -> error("不呼叫 AI") }, PhotoPrep::prepare, { now })
+        val e = runCatching { full.send("塞不進去".repeat(5000)) }.exceptionOrNull()
+        assertTrue("$e", e is TreeSayException)
+        assertEquals(Diary.NO_SPACE, e?.message)
+        assertEquals(listOf("還有空間的時候"), full.today().day.messages.map { it.content })
+        sql.query("PRAGMA max_page_count = 100000")
+        full.send("清出位置了")
+        assertEquals(2, full.today().day.messages.size)
     }
 
     private fun jpeg(width: Int, height: Int, topHalfRed: Boolean = false): ByteArray {

@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # 在模擬器上先跑 DeviceTest（Android 9 的 SQLite、Bitmap，不錄影），再一邊錄影一邊跑 DemoRecordingTest，
-# 錄完清掉 App 資料跑 SystemUiTest（系統的照片挑選器、檔案畫面、移除動畫，不錄影）。
-# 輸出到 $1（預設 out/）：device-test.txt、demo.raw.mp4、instrument.txt、logcat.txt、system-ui-test.txt、screenshots/，
+# 錄完清掉 App 資料跑 SystemUiTest（系統的照片挑選器、檔案畫面、移除動畫，不錄影），
+# 再清一次資料跑 DailyLifeTest（像真的人一樣手忙腳亂地過一天，不錄影），
+# 每一段都清一次資料跑 EveryButtonTest（別的測試沒按到的按鈕、照片下不來、日記本壞掉、斷網，不錄影），
+# 最後調時鐘跑 OvernightTest（放過一夜、跨過凌晨 4:00、App 被砍掉再打開，不錄影）。
+# 輸出到 $1（預設 out/）：device-test.txt、demo.raw.mp4、instrument.txt、logcat.txt、system-ui-test.txt、
+# daily-life-<哪一段>.txt、logcat-daily-life.txt、
+# every-button-<哪一段>.txt、logcat-every-button.txt、
+# overnight-<哪一段>.txt、logcat-overnight.txt、screenshots/，
 # 以及 release 版冒煙測試的 release-smoke.txt、logcat-release.txt、screenshots/release-*.png
 # 由 .github/workflows/android-record.yml 在 android-emulator-runner 裡呼叫，工作目錄是 android/。
 set -uo pipefail
@@ -11,6 +17,12 @@ APP_ID=com.twtrubiks.treesay
 TEST_CLASS=$APP_ID.DemoRecordingTest
 DEVICE_TEST_CLASS=$APP_ID.DeviceTest
 SYSTEM_UI_TEST_CLASS=$APP_ID.SystemUiTest
+DAILY_LIFE_TEST_CLASS=$APP_ID.DailyLifeTest
+DAILY_LIFE_PARTS="daytime evening lookingBack"
+EVERY_BUTTON_TEST_CLASS=$APP_ID.EveryButtonTest
+EVERY_BUTTON_PARTS="homeButtons settingsButtons waitingAndLookingBack brokenDiary offline"
+OVERNIGHT_TEST_CLASS=$APP_ID.OvernightTest
+OVERNIGHT_PARTS="part1Night part2Morning part3PlantAcrossFour part4KeyAcrossFour part5ReplyLeftOpen part6NothingLeftToPay"
 mkdir -p "$OUT"
 
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk || exit 1
@@ -78,6 +90,39 @@ timeout 300 adb shell am instrument -w -e class "$SYSTEM_UI_TEST_CLASS" \
 adb pull "/sdcard/Android/data/$APP_ID/files/screenshots" "$OUT/" || true
 adb logcat -d > "$OUT/logcat-system-ui.txt" || true
 
+# 像真的人一樣過一天：白天與晚上分兩次跑，am instrument 每次都會重開 App 的行程，
+# 白天丟的話要靠磁碟留到晚上，所以中間不清資料；最後一次是過幾天回頭看森林和週報
+adb shell pm clear "$APP_ID" || true
+adb logcat -c || true
+for part in $DAILY_LIFE_PARTS; do
+  timeout 300 adb shell am instrument -w -e class "$DAILY_LIFE_TEST_CLASS#$part" \
+    "$APP_ID.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/daily-life-$part.txt"
+done
+adb pull "/sdcard/Android/data/$APP_ID/files/screenshots" "$OUT/" || true
+adb logcat -d > "$OUT/logcat-daily-life.txt" || true
+
+# 沒按過的按鈕、手機出狀況的時候：每一段都從剛裝好的樣子開始。清資料會連截圖一起清掉，所以每一段跑完就 pull
+adb logcat -c || true
+for part in $EVERY_BUTTON_PARTS; do
+  adb shell pm clear "$APP_ID" || true
+  timeout 300 adb shell am instrument -w -e class "$EVERY_BUTTON_TEST_CLASS#$part" \
+    "$APP_ID.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/every-button-$part.txt"
+  adb pull "/sdcard/Android/data/$APP_ID/files/screenshots" "$OUT/" || true
+done
+adb logcat -d > "$OUT/logcat-every-button.txt" || true
+
+# 放過一夜、跨過凌晨 4:00：每一段分開跑，段與段之間 App 的行程被砍掉、資料留著。
+# 測試會把模擬器的時鐘往後調，跑完一定要調回來：後面的冒煙測試要真的連上 Claude，時鐘不對 TLS 會失敗
+adb shell pm clear "$APP_ID" || true
+adb logcat -c || true
+for part in $OVERNIGHT_PARTS; do
+  timeout 300 adb shell am instrument -w -e class "$OVERNIGHT_TEST_CLASS#$part" \
+    "$APP_ID.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/overnight-$part.txt"
+done
+adb shell su 0 date -u "$(date -u +%m%d%H%M%Y.%S)" || true
+adb pull "/sdcard/Android/data/$APP_ID/files/screenshots" "$OUT/" || true
+adb logcat -d > "$OUT/logcat-overnight.txt" || true
+
 # 給 release 版冒煙測試用：沒有 UiAutomator 測試 APK 可用，靠 uiautomator dump 找元件
 # 剛跑完錄影測試時，前一個 UiAutomation 連線可能還沒放掉，dump 會回 null root node：隔兩秒再試
 ui_dump() {
@@ -128,6 +173,24 @@ if ! grep -q '^OK (' "$OUT/system-ui-test.txt"; then
   echo "SystemUiTest 沒有通過，詳見 $OUT/system-ui-test.txt、$OUT/logcat-system-ui.txt 與 screenshots/system-*.png"
   status=1
 fi
+for part in $DAILY_LIFE_PARTS; do
+  if ! grep -q '^OK (' "$OUT/daily-life-$part.txt"; then
+    echo "DailyLifeTest#$part 沒有通過，詳見 $OUT/daily-life-$part.txt、$OUT/logcat-daily-life.txt 與 screenshots/life-*.png"
+    status=1
+  fi
+done
+for part in $EVERY_BUTTON_PARTS; do
+  if ! grep -q '^OK (' "$OUT/every-button-$part.txt"; then
+    echo "EveryButtonTest#$part 沒有通過，詳見 $OUT/every-button-$part.txt、$OUT/logcat-every-button.txt 與 screenshots/tap-*.png"
+    status=1
+  fi
+done
+for part in $OVERNIGHT_PARTS; do
+  if ! grep -q '^OK (' "$OUT/overnight-$part.txt"; then
+    echo "OvernightTest#$part 沒有通過，詳見 $OUT/overnight-$part.txt、$OUT/logcat-overnight.txt 與 screenshots/night-*.png"
+    status=1
+  fi
+done
 
 # release 版冒煙測試：R8 壓縮過的程式在 debug 版測不到，覆蓋安裝後打開 App 截一張圖，確認沒有閃退。
 # 兩個版本都用 debug 金鑰簽，可以直接覆蓋。先清掉 App 資料，從第一次打開的樣子開始
@@ -178,6 +241,21 @@ if [ -f "$RELEASE_APK" ]; then
   fi
   adb exec-out screencap -p > "$OUT/screenshots/release-2-key-check.png"
 
+  # 切出去之後 App 被系統收掉（am kill 只收背景的），再打開：要停在原本那一頁，不閃退
+  restored=0
+  adb shell input keyevent KEYCODE_HOME
+  for _ in $(seq 1 10); do
+    sleep 2
+    adb shell am kill "$APP_ID"
+    if ! adb shell pidof "$APP_ID" > /dev/null; then
+      adb shell am start -W -n "$APP_ID/.MainActivity" | tee -a "$OUT/release-smoke.txt"
+      sleep 3
+      ui_dump | grep -q 'text="讓樹連上森林"' && restored=1
+      break
+    fi
+  done
+  adb exec-out screencap -p > "$OUT/screenshots/release-3-restored.png"
+
   adb logcat -d > "$OUT/logcat-release.txt" || true
   if grep -q 'FATAL EXCEPTION' "$OUT/logcat-release.txt"; then
     echo "release 版閃退，詳見 $OUT/logcat-release.txt"
@@ -185,6 +263,10 @@ if [ -f "$RELEASE_APK" ]; then
   fi
   if [ "$key_checked" -ne 1 ]; then
     echo "release 版驗證 API key 沒等到 401 的文案，詳見 $OUT/screenshots/release-2-key-check.png"
+    status=1
+  fi
+  if [ "$restored" -ne 1 ]; then
+    echo "release 版在背景被收掉之後，沒有回到原本那一頁，詳見 $OUT/screenshots/release-3-restored.png"
     status=1
   fi
 fi

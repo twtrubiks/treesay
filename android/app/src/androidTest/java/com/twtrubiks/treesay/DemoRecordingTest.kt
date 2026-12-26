@@ -9,7 +9,6 @@ import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
-import androidx.test.uiautomator.UiObject2
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import okhttp3.mockwebserver.Dispatcher
@@ -24,7 +23,6 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.temporal.ChronoUnit
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
@@ -59,7 +57,6 @@ class DemoRecordingTest : UiTest() {
         container.motion.save(MotionPref.ON)
         server.dispatcher = FakeClaude()
         server.start()
-        container.claudeBaseUrlForTests = server.url("/").toString()
         seedLastMonth()
         // 今天一早拍的天空
         container.diary.send("", NewPhoto(sky(), ".jpg"))
@@ -107,6 +104,7 @@ class DemoRecordingTest : UiTest() {
         screenshot("03-key-rejected")
 
         // 之後的呼叫打到假伺服器，這把 key 不會送到 Anthropic
+        container.claudeBaseUrlForTests = server.url("/").toString()
         container.keyStore.save("sk-ant-demo-only-1234")
         hideKeyboard()
         find(By.text("先不用了，回去繼續寫")).click()
@@ -116,7 +114,7 @@ class DemoRecordingTest : UiTest() {
         screenshot("04-backfilled")
         find(By.text("看看那天的隻字片語 ﹀")).click()
         pause(1500)
-        find(By.text("← 回森林")).click()
+        find(By.text("← 回首頁")).click()
     }
 
     /** 聊聊今天的問題、丟幾句話、改一句、收回一句。 */
@@ -130,7 +128,7 @@ class DemoRecordingTest : UiTest() {
         pause()
         // 改字：泡泡原地變輸入框
         beside("✎", "今天早上去河堤跑了一圈，風有點涼").click()
-        find(By.res("edit_input")).text = "今天早上去河堤跑了一圈，風有點涼，但很舒服"
+        fill(By.res("edit_input"), "今天早上去河堤跑了一圈，風有點涼，但很舒服")
         pause()
         hideKeyboard()
         find(By.text("改好")).click()
@@ -138,24 +136,10 @@ class DemoRecordingTest : UiTest() {
         pause()
         // 收回說錯的那句
         beside("✕", "這句說錯了").click()
+        clickWhenStill(By.text("收回"))
         waitGone(By.text("這句說錯了"))
         pause(1500)
         screenshot("05-messages")
-    }
-
-    /** 跟某一句話同一列的那顆小按鈕（✎ 或 ✕）。 */
-    private fun beside(button: String, message: String): UiObject2 {
-        val anchor = find(By.text(message)).visibleCenter.y
-        return device.findObjects(By.text(button)).minBy { kotlin.math.abs(it.visibleCenter.y - anchor) }
-    }
-
-    private fun send(text: String) {
-        find(By.res("composer_input")).text = text
-        pause(700)
-        find(By.text("丟給樹")).click()
-        // 送出成功會清空輸入框；清空之前就打下一句的話，會被這一下蓋掉
-        waitUntil { device.findObject(By.res("composer_input"))?.text.isNullOrEmpty() }
-        pause(900)
     }
 
     /** 種下今天的樹：全螢幕的等待、日記長出來、樹一個字一個字地回話。 */
@@ -234,7 +218,7 @@ class DemoRecordingTest : UiTest() {
         pause(2000)
         screenshot("13-usage")
         device.pressBack()
-        assertEquals(AiProfile("claude-opus-5-5", "low"), container.settings.profile(Purpose.PLANT))
+        assertEquals(AiProfile("claude-opus-5-6", "low"), container.settings.profile(Purpose.PLANT))
 
         reveal(By.text("匯出日記"))
         pause()
