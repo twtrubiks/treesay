@@ -4,6 +4,7 @@ import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
 import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicIoException
+import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.messages.Base64ImageSource
 import com.anthropic.models.messages.ContentBlockParam
@@ -44,6 +45,12 @@ class AiKeyMissing : AiKeyError("還沒有 API key")
 
 class AiKeyInvalid(cause: Throwable) : AiKeyError("API key 被拒絕", cause)
 
+/** 額度用完、到了花費上限——等再久也不會自己好，要讓使用者知道去補。不重試。 */
+class AiOutOfCredit(cause: Throwable) : AiError("額度用完了", cause)
+
+/** 這個帳號用不了選的模型（例如 Opus 5.6 要允許保留資料 30 天）——換一個模型才會好。不重試。 */
+class AiModelUnavailable(cause: Throwable) : AiError("這個帳號用不了這個模型", cause)
+
 /** 種樹與週報呼叫 Claude 的入口。測試換成假的，就不用真的打 API。 */
 fun interface TreeAi {
     /** 回傳符合 [schema] 的 JSON 物件；失敗丟 [AiError]。照片放在 prompt 前面，各自帶「照片 N」編號。 */
@@ -76,6 +83,10 @@ class Claude(
             } catch (e: AiTimeout) {
                 throw e
             } catch (e: AiKeyError) {
+                throw e
+            } catch (e: AiOutOfCredit) {
+                throw e
+            } catch (e: AiModelUnavailable) {
                 throw e
             } catch (e: AiError) {
                 lastError = e
@@ -121,8 +132,9 @@ class Claude(
             throw AiKeyInvalid(e)
         } catch (e: AnthropicIoException) {
             throw if (e.isTimeout()) AiTimeout(e) else AiUnreachable(e)
+        } catch (e: AnthropicServiceException) {
+            throw serviceFailure(e)
         } catch (e: AnthropicException) {
-            // 真正的原因（額度用完、模型名打錯……）留在例外裡，畫面上只會看到療癒文案
             throw AiError("Claude API 失敗：${e.message}", e)
         } finally {
             client.close()
@@ -179,6 +191,29 @@ class Claude(
                 throw AiError("輸出不是合法 JSON：${e.message}", e)
             }
             return data as? ObjectNode ?: throw AiError("輸出 JSON 不是物件（得到 ${data.nodeType}）")
+        }
+
+        /**
+         * 使用者自己修得好的兩種（額度、模型）要認出來，其餘的真正原因留在例外裡，畫面上只會看到療癒文案。
+         * 官方文件：花費上限有的回 429 帶 `enforced_spend_limit_reached`、有的回 400，只能看 message 開頭；
+         * 帳號不允許保留資料時，Opus 5.6 回的也是 400。
+         */
+        private fun serviceFailure(e: AnthropicServiceException): AiError {
+            // 中間的閘道擋下來的可能沒有內容，轉不成 JSON
+            val error = runCatching { e.body().convert(JsonNode::class.java) }.getOrNull()?.path("error")
+            val message = error?.path("message")?.asText().orEmpty()
+            val status = e.statusCode()
+            val outOfCredit = status == 402 ||
+                error?.path("details")?.path("error_code")?.asText() == "enforced_spend_limit_reached" ||
+                status == 400 && (message.startsWith("You have reached your specified") || message.contains("credit balance is too low"))
+            // 403 不一定是 Claude 說的：防火牆、不支援的地區也回 403，那時換模型沒有用
+            val modelUnavailable = status == 403 && error?.path("type")?.asText() == "permission_error" || status == 404 ||
+                status == 400 && message.startsWith("In order to access this model")
+            return when {
+                outOfCredit -> AiOutOfCredit(e)
+                modelUnavailable -> AiModelUnavailable(e)
+                else -> AiError("Claude API 失敗：${e.message}", e)
+            }
         }
 
         private fun Throwable.isTimeout(): Boolean =

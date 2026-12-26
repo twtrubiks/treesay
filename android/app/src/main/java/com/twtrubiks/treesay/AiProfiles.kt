@@ -15,22 +15,31 @@ object AiProfiles {
     /** 依強度排序。不開 max：日記是短文不是推理題，開到頂只是多花錢。 */
     val EFFORTS = listOf("low", "medium", "high", "xhigh")
 
-    /** 網頁版 `ai.PRICES` 上的模型。只給選有價目的，之後的「AI 費用」頁才不會有算不到錢的呼叫。 */
+    /** 只給選 [PRICES] 上有價目的模型，「AI 費用」頁才不會有算不到錢的呼叫。 */
     val MODELS = listOf(
         AiModel("claude-fable-5-1", "Fable 5.1"),
-        AiModel("claude-opus-5-5", "Opus 5.5"),
-        AiModel("claude-sonnet-5-5", "Sonnet 5.5"),
+        AiModel("claude-opus-5-6", "Opus 5.6"),
+        AiModel("claude-sonnet-5-6", "Sonnet 5.6"),
         AiModel("claude-haiku-5-5", "Haiku 5.5"),
     )
 
     /**
-     * 每百萬 token 的美元價格（輸入, 輸出），照搬網頁版 `ai.PRICES`（官方定價頁，2026-10）。
+     * 換代時從 [MODELS] 拿掉的型號 → 接手的型號。使用者選過的型號要跟著換代，不能掉回那個用途的預設：
+     * 種樹選了 Sonnet 的人會變成 Opus，單價是兩倍。只改過 effort 的人也存著當時的型號（[AiSettingsStore] 兩個一起存）。
+     */
+    private val SUCCESSORS = mapOf(
+        "claude-opus-5-5" to "claude-opus-5-6",
+        "claude-sonnet-5-5" to "claude-sonnet-5-6",
+    )
+
+    /**
+     * 每百萬 token 的美元價格（輸入, 輸出），官方定價頁（2026-12）。Opus、Sonnet 比網頁版 `ai.PRICES` 新一代，單價相同。
      * 只用來估算「AI 費用」頁的數字，實際帳單以 Claude Console 為準。
      */
     val PRICES: Map<String, Pair<Double, Double>> = mapOf(
         "claude-fable-5-1" to (10.0 to 50.0),
-        "claude-opus-5-5" to (4.0 to 20.0),
-        "claude-sonnet-5-5" to (2.0 to 10.0),
+        "claude-opus-5-6" to (4.0 to 20.0),
+        "claude-sonnet-5-6" to (2.0 to 10.0),
         "claude-haiku-5-5" to (0.10 to 0.50),
     )
 
@@ -46,15 +55,16 @@ object AiProfiles {
      * 週報：把寫好的日記濃縮成幾個欄位，模型小一階就夠。
      */
     fun default(purpose: Purpose): AiProfile = when (purpose) {
-        Purpose.PLANT -> AiProfile("claude-opus-5-5", "medium")
-        Purpose.WEEKLY -> AiProfile("claude-sonnet-5-5", "medium")
+        Purpose.PLANT -> AiProfile("claude-opus-5-6", "medium")
+        Purpose.WEEKLY -> AiProfile("claude-sonnet-5-6", "medium")
     }
 
-    /** 存下來的值不認得（舊版留下的、已下架的模型）就回到預設，不讓它變成看不懂的「樹睡著了」。 */
+    /** 存下來的舊型號換成接手的那個；不認得的值回到預設，不讓它變成看不懂的「樹睡著了」。 */
     fun resolve(purpose: Purpose, storedModel: String?, storedEffort: String?): AiProfile {
         val default = default(purpose)
+        val model = SUCCESSORS[storedModel] ?: storedModel
         return AiProfile(
-            model = storedModel?.takeIf { id -> MODELS.any { it.id == id } } ?: default.model,
+            model = model?.takeIf { id -> MODELS.any { it.id == id } } ?: default.model,
             effort = storedEffort?.takeIf { it in EFFORTS } ?: default.effort,
         )
     }

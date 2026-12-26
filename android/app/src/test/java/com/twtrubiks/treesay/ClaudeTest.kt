@@ -23,7 +23,7 @@ class ClaudeTest {
     private val mapper = ObjectMapper()
     private val usage = mutableListOf<AiUsage>()
     private var key: String? = "sk-ant-test-key"
-    private var profile = AiProfile("claude-opus-5-5", "medium")
+    private var profile = AiProfile("claude-opus-5-6", "medium")
 
     private val claude get() = Claude(
         apiKey = { key },
@@ -71,10 +71,12 @@ class ClaudeTest {
                 }.toString(),
             )
 
-    private fun error(code: Int, type: String) = MockResponse()
+    private fun error(code: Int, type: String) = errorBody(code, """{"type":"$type","message":"test"}""")
+
+    private fun errorBody(code: Int, error: String) = MockResponse()
         .setResponseCode(code)
         .setHeader("Content-Type", "application/json")
-        .setBody("""{"type":"error","error":{"type":"$type","message":"test"}}""")
+        .setBody("""{"type":"error","error":$error}""")
 
     private fun ask(images: List<AiImage> = emptyList(), purpose: Purpose = Purpose.PLANT) =
         runBlocking { claude.ask("把今天整理成日記", Prompts.PLANT_SCHEMA, images, purpose) }
@@ -149,6 +151,24 @@ class ClaudeTest {
         assertEquals(2, server.requestCount)
     }
 
+    /**
+     * 5.6 起 structured outputs 對不上 schema 時，會回 HTTP 200 加 `schema_enforcement_failed`，文字可能只有半截：
+     * 不能拿來用，重送一次通常就好；一樣計費，兩次都要記帳。
+     */
+    @Test
+    fun schemaEnforcementFailureRetriedOnceAndBilled() {
+        server.enqueue(reply(text = """{"diary":"今天""", stopReason = "schema_enforcement_failed"))
+        server.enqueue(reply())
+        assertEquals("今天去跑步。", ask()["diary"].asText())
+        assertEquals(2, server.requestCount)
+        assertEquals(2, usage.size)
+
+        // 文字剛好是合法 JSON 也一樣不收
+        repeat(2) { server.enqueue(reply(stopReason = "schema_enforcement_failed")) }
+        assertThrows<AiError> { ask() }
+        assertEquals(4, server.requestCount)
+    }
+
     @Test
     fun truncatedTwiceRaises() {
         repeat(2) { server.enqueue(reply(text = """{"diary":"今天""", stopReason = "max_tokens")) }
@@ -193,6 +213,72 @@ class ClaudeTest {
         assertEquals(1, server.requestCount)
     }
 
+    /**
+     * 額度用完、到了花費上限：等再久、按幾次都不會好，要讓使用者知道去補額度，不重試。
+     * 官方文件列出的四種樣子（errors、rate-limits 兩頁），加上餘額不足的 400。
+     */
+    @Test
+    fun outOfCreditIsToldAndNotRetried() {
+        val bodies = listOf(
+            402 to """{"type":"billing_error","message":"test"}""",
+            400 to """{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}""",
+            400 to """{"type":"invalid_request_error","message":"You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."}""",
+            400 to """{"type":"invalid_request_error","message":"You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."}""",
+            429 to """{"type":"rate_limit_error","message":"You have reached your API usage limits: test","details":{"error_code":"enforced_spend_limit_reached"}}""",
+        )
+        for ((i, body) in bodies.withIndex()) {
+            server.enqueue(errorBody(body.first, body.second))
+            assertThrows<AiOutOfCredit> { ask() }
+            assertEquals("第 ${i + 1} 種", i + 1, server.requestCount)
+        }
+    }
+
+    /** 帳號用不了這個模型（Opus 5.6 要允許保留資料 30 天、沒有權限、型號下架）：換一個模型才會好，不重試。 */
+    @Test
+    fun unavailableModelIsToldAndNotRetried() {
+        val bodies = listOf(
+            400 to """{"type":"invalid_request_error","message":"In order to access this model, your organization or workspace must have data retention enabled."}""",
+            403 to """{"type":"permission_error","message":"Your API key does not have permission to use the specified resource."}""",
+            404 to """{"type":"not_found_error","message":"model: claude-opus-5-6"}""",
+        )
+        for ((i, body) in bodies.withIndex()) {
+            server.enqueue(errorBody(body.first, body.second))
+            assertThrows<AiModelUnavailable> { ask() }
+            assertEquals("第 ${i + 1} 種", i + 1, server.requestCount)
+        }
+    }
+
+    /** 只是一時太忙的 429、看不出原因的 400：照舊重試一次，說「樹睡著了」。 */
+    @Test
+    fun ordinaryRateLimitAndBadRequestStayGeneric() {
+        for ((code, type) in listOf(429 to "rate_limit_error", 400 to "invalid_request_error")) {
+            repeat(2) { server.enqueue(error(code, type)) }
+            val e = assertThrows<AiError> { ask() }
+            assertEquals(Diary.TREE_ASLEEP, Diary.aiFailure(e).message)
+        }
+        assertEquals(4, server.requestCount)
+    }
+
+    /** 中間的閘道擋下來的：沒有內容的 503、不是 Anthropic 說的 403，一樣重試一次，不叫人去換模型。 */
+    @Test
+    fun failuresWithoutAnAnthropicBodyStayGeneric() {
+        for (response in listOf(MockResponse().setResponseCode(503), MockResponse().setResponseCode(403), error(403, "forbidden"))) {
+            repeat(2) { server.enqueue(response) }
+            val e = assertThrows<AiError> { ask() }
+            assertEquals(Diary.TREE_ASLEEP, Diary.aiFailure(e).message)
+        }
+        assertEquals(6, server.requestCount)
+    }
+
+    /** 每一種說的話都不一樣，看得出該去修什麼；不裸露技術錯誤。 */
+    @Test
+    fun billingAndModelFailuresSayWhatToFix() {
+        val credit = Diary.aiFailure(AiOutOfCredit(RuntimeException())).message.orEmpty()
+        val model = Diary.aiFailure(AiModelUnavailable(RuntimeException())).message.orEmpty()
+        assertTrue(credit, credit.contains("額度"))
+        assertTrue(model, model.contains("換一個模型"))
+    }
+
     @Test
     fun missingKeyNeverReachesNetwork() {
         key = null
@@ -217,10 +303,10 @@ class ClaudeTest {
         server.enqueue(reply(text = "", stopReason = "refusal", input = 10, output = 2))
         server.enqueue(reply(input = 1200, output = 300))
         assertThrows<AiError> { ask() }
-        assertEquals(listOf(AiUsage(Purpose.PLANT, "claude-opus-5-5", 10, 2)), usage)
+        assertEquals(listOf(AiUsage(Purpose.PLANT, "claude-opus-5-6", 10, 2)), usage)
 
         ask(purpose = Purpose.WEEKLY)
-        assertEquals(AiUsage(Purpose.WEEKLY, "claude-opus-5-5", 1200, 300), usage.last())
+        assertEquals(AiUsage(Purpose.WEEKLY, "claude-opus-5-6", 1200, 300), usage.last())
     }
 
     /** 記帳出錯不能讓這次種樹作廢：錢已經花了、回覆也拿到了。 */

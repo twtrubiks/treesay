@@ -30,9 +30,9 @@ class ApiKeyCheckTest {
             MockResponse()
                 .setHeader("Content-Type", "application/json")
                 .setBody(
-                    """{"data":[{"id":"claude-opus-5-5","type":"model","display_name":"Claude Opus 5.5",""" +
+                    """{"data":[{"id":"claude-opus-5-6","type":"model","display_name":"Claude Opus 5.6",""" +
                         """"created_at":"2026-01-01T00:00:00Z"}],"has_more":false,""" +
-                        """"first_id":"claude-opus-5-5","last_id":"claude-opus-5-5"}""",
+                        """"first_id":"claude-opus-5-6","last_id":"claude-opus-5-6"}""",
                 ),
         )
         assertEquals(KeyCheck.Ok, check())
