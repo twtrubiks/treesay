@@ -45,10 +45,10 @@ EFFORTS = ("low", "medium", "high", "xhigh")
 DEFAULT_PROFILES: dict[str, tuple[str, str]] = {
     # 種樹：日記是使用者每天真的會讀的東西，值得好模型。但它是一段一百多字的
     # 溫暖短文，不是推理題，effort 開到頂只是多花錢、不會讓文字更暖。
-    "plant": ("claude-opus-5-5", "medium"),
+    "plant": ("claude-opus-5-6", "medium"),
     # 週報：把已經寫好的七篇日記濃縮成四個欄位，模型小一階，但 effort 跟種樹
     # 齊平——一週只跑一次，省在這裡省不到什麼。
-    "weekly": ("claude-sonnet-5-5", "medium"),
+    "weekly": ("claude-sonnet-5-6", "medium"),
 }
 
 # API 限制：單張照片 base64 後 10 MB、整個 request 32 MB。照片總預算抓在
@@ -57,7 +57,7 @@ IMAGE_MAX_B64_BYTES = 10_000_000
 IMAGES_BUDGET_B64_BYTES = 24_000_000
 
 # 送給樹看的照片縮到 Claude 的標準解析度等級（長邊 1568px、約 115 萬像素，
-# 一張約 1,500 token）。Opus 5.5 屬於高解析度等級，手機原圖會吃到單張 4,784
+# 一張約 1,500 token）。Opus 5.6 屬於高解析度等級，手機原圖會吃到單張 4,784
 # token 的上限，比一次不附照片的種樹還貴——樹只要看懂你拍了什麼，不必數清
 # 每一片葉子。縮的只是送出去的那一份，原圖照樣留在磁碟上。
 IMAGE_MAX_EDGE = 1568
@@ -65,13 +65,17 @@ IMAGE_MAX_PIXELS = 1_150_000
 JPEG_QUALITY = 85
 
 
-# 每百萬 token 的美元價格（輸入, 輸出），抄自官方定價頁（2026-10）。只用來估算
+# 每百萬 token 的美元價格（輸入, 輸出），抄自官方定價頁（2026-12）。只用來估算
 # 「AI 費用」頁的數字，實際帳單以 Claude Console 為準。用環境變數換成表上沒有的
 # 模型時，那幾次呼叫會記成未計價——在這裡補上那個模型就好。
+# 上一代留在表上：.env 裡指定過舊型號的人，費用才不會變成算不出來。
 # Haiku 5.5 的 prompt 超過 10 萬 token 會變貴，樹說的請求到不了那裡。
 PRICES: dict[str, tuple[float, float]] = {
+    "claude-fable-5-2": (8, 40),
     "claude-fable-5-1": (10, 50),
+    "claude-opus-5-6": (4, 20),
     "claude-opus-5-5": (4, 20),
+    "claude-sonnet-5-6": (2, 10),
     "claude-sonnet-5-5": (2, 10),
     "claude-haiku-5-5": (0.10, 0.50),
 }

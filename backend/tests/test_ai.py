@@ -476,8 +476,8 @@ class TestUsage:
         assert row.cost_usd == pytest.approx(ai.estimate_cost(model, 1000, 500))
 
     def test_cost_follows_price_table(self):
-        # Opus 5.5：輸入 $4、輸出 $20／百萬 token
-        assert ai.estimate_cost("claude-opus-5-5", 1_000_000, 100_000) == pytest.approx(6)
+        # Opus 5.6：輸入 $4、輸出 $20／百萬 token
+        assert ai.estimate_cost("claude-opus-5-6", 1_000_000, 100_000) == pytest.approx(6)
 
     def test_retried_responses_are_billed_too(self, monkeypatch, db_factory):
         """拒答的那次一樣花了錢，不能只記成功的那次。"""
