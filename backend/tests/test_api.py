@@ -1,9 +1,11 @@
 """API 整合測試：pytest ＋ mock Claude API（ai._create），不真呼叫 Claude。"""
 
+import asyncio
 import base64
 import datetime
 import io
 import json
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
@@ -230,6 +232,58 @@ class TestPlantLock:
             db.commit()
         mock_ai(PLANT_RESULT)
         assert client.post("/api/today/plant").status_code == 200
+
+    def test_planting_cut_off_by_shutdown_is_released(self, client, clock, db_factory):
+        """種到一半後端被關掉：再打開時要放開，不然隔天連補種都不行。"""
+        import main
+
+        client.post("/api/messages", data={"content": "嗨"})
+        with db_factory() as db:
+            day = db.query(models.Day).one()
+            day.status = "planting"
+            day.planting_started_at = clock.now
+            db.commit()
+        clock.now += datetime.timedelta(days=1)
+        main.release_interrupted_planting()
+        assert client.get("/api/today").json()["backfill_candidate"] == "2026-07-24"
+        assert client.get("/api/days/2026-07-24").json()["can_plant"] is True
+
+    def test_unexpected_error_unlocks(self, db_factory, clock, monkeypatch):
+        """不是 AI 的錯（磁碟、程式出錯）也要放開，那天才寫得了、種得下。"""
+        import main
+
+        client = TestClient(main.app, raise_server_exceptions=False)
+        client.post("/api/messages", data={"content": "嗨"})
+
+        async def boom(*args, **kwargs):
+            raise RuntimeError("沒料到的")
+
+        monkeypatch.setattr(ai, "ask", boom)
+        assert client.post("/api/today/plant").status_code == 500
+        assert client.get("/api/today").json()["status"] == "collecting"
+
+    @pytest.mark.parametrize("late", ["success", "failure"])
+    def test_late_attempt_leaves_the_planted_tree_alone(
+        self, client, clock, db_factory, monkeypatch, late
+    ):
+        """等太久另一次先種好了，慢的那次不管成功失敗都不能動它。"""
+        client.post("/api/messages", data={"content": "嗨"})
+
+        async def slow(*args, **kwargs):
+            with db_factory() as db:
+                day = db.query(models.Day).one()
+                day.status, day.diary_text = "planted", "先種好的"
+                day.emotion, day.tree_reply = "happy", "好"
+                db.commit()
+            if late == "failure":
+                raise ai.AIError("x")
+            return {**PLANT_RESULT, "memory": ["不該記下"], "keywords": []}
+
+        monkeypatch.setattr(ai, "ask", slow)
+        client.post("/api/today/plant")
+        day = client.get("/api/today").json()
+        assert (day["status"], day["diary"]) == ("planted", "先種好的")
+        assert client.get("/api/memories").json() == []
 
 
 class TestBackfill:
@@ -465,6 +519,11 @@ class TestMessages:
         assert client.post("/api/messages", data={"content": "  "}).status_code == 400
         assert client.get("/api/today").json()["messages"] == []
 
+    def test_line_breaks_kept_as_typed(self, client, clock):
+        """表單會把換行送成 CRLF；存成 LF，跟修改時送來的一致。"""
+        r = client.post("/api/messages", data={"content": "第一行\r\n第二行"})
+        assert r.json()["content"] == "第一行\n第二行"
+
     def test_photo_only_message_accepted(self, client, clock):
         """拍了照不想打字也是一則訊息。"""
         r = client.post(
@@ -473,6 +532,28 @@ class TestMessages:
         assert r.status_code == 201
         assert r.json()["content"] == ""
         assert r.json()["photo_url"]
+
+    def test_file_that_is_not_a_photo_rejected(self, client, clock):
+        """檔案挑選器擋不住「所有檔案」：收下的話只會變成一張破圖。"""
+        r = client.post(
+            "/api/messages",
+            data={"content": "看"},
+            files={"photo": ("筆記.txt", b"hi", "text/plain")},
+        )
+        assert r.status_code == 400
+        assert client.get("/api/today").json()["messages"] == []
+
+    def test_first_messages_of_the_day_at_the_same_time(self, client, clock):
+        """兩個分頁同時說今天的第一句話，兩句都要留得住。"""
+        with ThreadPoolExecutor(8) as pool:
+            sent = list(
+                pool.map(
+                    lambda i: client.post("/api/messages", data={"content": f"第{i}句"}),
+                    range(8),
+                )
+            )
+        assert [r.status_code for r in sent] == [201] * 8
+        assert len(client.get("/api/today").json()["messages"]) == 8
 
     def test_retract_removes_the_photo_file(self, client, clock):
         """收回就是不留了，照片不該還躺在磁碟上。"""
@@ -790,6 +871,128 @@ class TestWeeklyReport:
     def test_week_start_must_be_monday(self, client):
         assert client.get("/api/reports/2026-07-14").status_code == 400
 
+    def test_backfilled_sunday_makes_it_into_the_report(self, client, clock, mock_ai):
+        """週一看過上週的週報才補種週日：下次打開要重新整理，把週日也放進去。"""
+        mock_ai(PLANT_RESULT, WEEKLY_RESULT, PLANT_RESULT, WEEKLY_RESULT)
+        client.post("/api/messages", data={"content": "週五"})
+        client.post("/api/today/plant")
+        clock.now = datetime.datetime(2026, 7, 26, 20, 0)
+        client.post("/api/messages", data={"content": "週日"})
+        clock.now = datetime.datetime(2026, 7, 27, 10, 0)
+        client.get("/api/reports/2026-07-20")
+        assert client.post("/api/days/2026-07-26/plant").status_code == 200
+        client.get("/api/reports/2026-07-20")
+        assert [c["profile"] for c in mock_ai.calls] == ["plant", "weekly"] * 2
+        assert "2026-07-26" in mock_ai.calls[3]["prompt"]
+
+    def test_backfill_during_generation_is_not_cached_away(
+        self, client, clock, db_factory, monkeypatch
+    ):
+        self._seed_week(db_factory)
+
+        async def meanwhile(*args, **kwargs):
+            with db_factory() as db:
+                db.add(
+                    models.Day(
+                        date=datetime.date(2026, 7, 19), status="planted", diary_text="補的"
+                    )
+                )
+                db.commit()
+            return WEEKLY_RESULT
+
+        monkeypatch.setattr(ai, "ask", meanwhile)
+        assert client.get("/api/reports/2026-07-13").json()["status"] == "ready"
+        with db_factory() as db:
+            assert db.query(models.WeeklyReport).count() == 0
+
+    def test_same_week_asked_twice_at_once_calls_ai_once(
+        self, client, clock, db_factory, monkeypatch
+    ):
+        import main
+
+        self._seed_week(db_factory)
+        calls = []
+
+        async def slow(*args, **kwargs):
+            calls.append(1)
+            await asyncio.sleep(0.05)
+            return WEEKLY_RESULT
+
+        monkeypatch.setattr(ai, "ask", slow)
+
+        async def both():
+            with db_factory() as a, db_factory() as b:
+                return await asyncio.gather(
+                    main.get_report("2026-07-13", a), main.get_report("2026-07-13", b)
+                )
+
+        first, second = asyncio.run(both())
+        assert len(calls) == 1
+        assert first["report"] == second["report"]
+
+    def test_cached_week_does_not_wait_for_another_week(
+        self, client, clock, db_factory, mock_ai, monkeypatch
+    ):
+        """別週正在整理時，已經整理好的那週照樣馬上看得到。"""
+        import main
+
+        self._seed_week(db_factory)
+        mock_ai(WEEKLY_RESULT)
+        assert client.get("/api/reports/2026-07-13").json()["status"] == "ready"
+        with db_factory() as db:
+            db.add(
+                models.Day(
+                    date=datetime.date(2026, 7, 7),
+                    status="planted",
+                    diary_text="更早的日記",
+                    emotion="calm",
+                    tree_reply="辛苦了",
+                )
+            )
+            db.commit()
+
+        async def scenario():
+            release = asyncio.Event()
+            started = asyncio.Event()
+
+            async def held(*args, **kwargs):
+                started.set()
+                await release.wait()
+                return WEEKLY_RESULT
+
+            monkeypatch.setattr(ai, "ask", held)
+            with db_factory() as a, db_factory() as b:
+                other = asyncio.create_task(main.get_report("2026-07-06", a))
+                await started.wait()
+                try:
+                    cached = await asyncio.wait_for(main.get_report("2026-07-13", b), 1)
+                finally:
+                    release.set()
+                    await other
+                return cached
+
+        assert asyncio.run(scenario())["status"] == "ready"
+
+    def test_memory_let_go_during_curation_does_not_return(
+        self, client, clock, db_factory, monkeypatch
+    ):
+        """整理途中放下的事，不能藏在合併後的句子裡回來。"""
+        self._seed_memories(db_factory, "常跟阿哲跑步", "在做樹說")
+        self._seed_week(db_factory)
+
+        async def meanwhile(*args, **kwargs):
+            gone = next(
+                m for m in client.get("/api/memories").json() if "阿哲" in m["content"]
+            )
+            with db_factory() as db:
+                db.delete(db.get(models.Memory, gone["id"]))
+                db.commit()
+            return {**WEEKLY_RESULT, "memories": ["常跟阿哲跑步，也在做樹說"]}
+
+        monkeypatch.setattr(ai, "ask", meanwhile)
+        assert client.get("/api/reports/2026-07-13").json()["status"] == "ready"
+        assert [m["content"] for m in client.get("/api/memories").json()] == ["在做樹說"]
+
     def _seed_memories(self, db_factory, *contents):
         with db_factory() as db:
             for c in contents:
@@ -1026,6 +1229,55 @@ class TestImport:
         day = client.get("/api/days/2026-07-23").json()
         assert day["status"] == "collecting"
         assert day["can_plant"]  # 昨天，還在補種窗口內
+
+    def test_let_go_memory_does_not_come_back(self, client, clock, db_factory):
+        """放下的事，匯入舊檔也不會復活；磁碟上也不留那句話。"""
+        self._upload(
+            client,
+            {"memories": [{"content": "喜歡跑步", "source_date": "2026-07-20"}]},
+        )
+        old = client.get("/api/export").json()
+        memory_id = client.get("/api/memories").json()[0]["id"]
+        client.delete(f"/api/memories/{memory_id}")
+
+        assert self._upload(client, old).json()["memories_skipped"] == 1
+        assert client.get("/api/memories").json() == []
+        with db_factory() as db:
+            [row] = db.query(models.ForgottenMemory).all()
+            assert "跑步" not in row.content_hash
+
+    def test_day_with_everything_retracted_makes_room(self, client, clock):
+        """話全收回的那天什麼都沒有，不該擋住匯入檔裡同一天的日記。"""
+        msg = client.post("/api/messages", data={"content": "手滑"}).json()
+        client.delete(f"/api/messages/{msg['id']}")
+        day = {
+            "date": "2026-07-24",
+            "status": "planted",
+            "diary": "那天的日記",
+            "emotion": "happy",
+            "tree_reply": "好",
+        }
+        assert self._upload(client, {"days": [day]}).json()["days_added"] == 1
+        assert client.get("/api/today").json()["diary"] == "那天的日記"
+
+    def test_photo_path_cannot_leave_the_photos_folder(self, client, clock):
+        """匯入檔寫什麼路徑都可以：不認的話，收回那則會刪到資料夾外的檔案。"""
+        outside = models.PHOTOS_DIR.parent / "重要檔案"
+        outside.write_text("x")
+        day = {
+            "date": "2026-07-24",
+            "messages": [
+                {
+                    "content": "a",
+                    "photo": "../重要檔案",
+                    "created_at": "2026-07-24T10:00:00",
+                }
+            ],
+        }
+        assert self._upload(client, {"days": [day]}).json()["photos_missing"] == 1
+        [msg] = client.get("/api/today").json()["messages"]
+        client.delete(f"/api/messages/{msg['id']}")
+        assert outside.exists()
 
     def test_missing_photo_is_counted_but_kept(self, client, clock):
         payload = {

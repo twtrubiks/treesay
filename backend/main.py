@@ -24,7 +24,8 @@ if __name__ == "__main__":
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, ValidationError  # noqa: E402
-from sqlalchemy import select  # noqa: E402
+from sqlalchemy import delete, select  # noqa: E402
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert  # noqa: E402
 from sqlalchemy.orm import selectinload  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 
@@ -32,7 +33,7 @@ import ai  # noqa: E402
 import models  # noqa: E402
 import prompts  # noqa: E402
 import questions  # noqa: E402
-from models import ApiUsage, Day, Memory, Message, WeeklyReport  # noqa: E402
+from models import ApiUsage, Day, ForgottenMemory, Memory, Message, WeeklyReport  # noqa: E402
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
@@ -152,8 +153,22 @@ def check_frontend() -> None:
         )
 
 
+def release_interrupted_planting() -> None:
+    """放開上次種到一半、後端就被關掉的那天。
+
+    樹只在這個程序裡種，程序剛啟動就還鎖著的，一定沒有人在種。不放開的話，
+    那天寫不了字，過了凌晨 4:00 更是永遠補不了種。
+    """
+    with models.SessionLocal() as db:
+        for day in db.scalars(select(Day).where(Day.status == "planting")):
+            day.status = "collecting"
+            day.planting_started_at = None
+        db.commit()
+
+
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
+    release_interrupted_planting()
     check_environment()
     show_ai_profiles()
     check_frontend()
@@ -176,12 +191,28 @@ def get_or_create_day(db, date: datetime.date) -> Day:
     day = db.scalar(select(Day).where(Day.date == date))
     if day is None:
         # question 在這一列誕生時就蓋章存下（見 models.Day.question 的說明）
-        day = Day(
-            date=date, status="collecting", question=questions.question_for(date)
+        # 兩則話同時進來會同時想建這一天，date 是唯一的：後到的那個安靜讓開，用先建好的
+        db.execute(
+            sqlite_insert(Day)
+            .values(date=date, status="collecting", question=questions.question_for(date))
+            .on_conflict_do_nothing(index_elements=[Day.date])
         )
-        db.add(day)
-        db.flush()
+        day = db.scalars(select(Day).where(Day.date == date)).one()
     return day
+
+
+def is_photo(photo: UploadFile) -> bool:
+    # 瀏覽器不一定認得 HEIC，型別會是空的或 octet-stream，那時看副檔名
+    return (photo.content_type or "").startswith("image/") or Path(
+        photo.filename or ""
+    ).suffix.lower() in (".heic", ".heif")
+
+
+def photo_file(path: str) -> Path | None:
+    """訊息裡的照片在磁碟上的位置；跑出 photos 資料夾的（匯入檔寫的）不認。"""
+    root = models.PHOTOS_DIR.resolve()
+    file = (root / path).resolve()
+    return file if file.is_relative_to(root) and file != root else None
 
 
 def message_dict(m: Message) -> dict:
@@ -276,9 +307,14 @@ def create_message(
     photo: UploadFile | None = File(None),
     db=Depends(get_db),
 ):
-    content = content.strip()
+    # 瀏覽器用表單送出時會把換行變成 CRLF，存成跟修改（JSON）一樣的 LF
+    content = content.replace("\r\n", "\n").strip()
+    if photo is not None and not photo.filename:
+        photo = None
     if not content and photo is None:
         raise HTTPException(400, "想說什麼都可以，但訊息是空的喔")
+    if photo is not None and not is_photo(photo):
+        raise HTTPException(400, "這個檔案樹看不懂 🍂 換一張照片試試")
     now = models.now_local()
     date = models.effective_date(now)
     day = get_or_create_day(db, date)
@@ -288,7 +324,7 @@ def create_message(
         raise HTTPException(409, "樹正在生長中，等它一下 🌱")
 
     photo_path = None
-    if photo is not None and photo.filename:
+    if photo is not None:
         day_dir = models.PHOTOS_DIR / date.isoformat()
         day_dir.mkdir(parents=True, exist_ok=True)
         suffix = Path(photo.filename).suffix.lower() or ".jpg"
@@ -340,8 +376,8 @@ def update_message(message_id: int, payload: MessageUpdate, db=Depends(get_db)):
 @app.delete("/api/messages/{message_id}")
 def delete_message(message_id: int, db=Depends(get_db)):
     msg = editable_message(db, message_id, "收回")
-    if msg.photo_path:
-        (models.PHOTOS_DIR / msg.photo_path).unlink(missing_ok=True)
+    if msg.photo_path and (file := photo_file(msg.photo_path)):
+        file.unlink(missing_ok=True)
     db.delete(msg)
     db.commit()
     return {"ok": True}
@@ -371,7 +407,25 @@ async def plant_day(db, date: datetime.date, now: datetime.datetime) -> dict:
     day.status = "planting"
     day.planting_started_at = now
     db.commit()
+    try:
+        return await grow_tree(db, day, days_ago)
+    except BaseException as e:
+        # 什麼原因失敗都要放開（連請求被取消也是），不然那天會一直鎖著。
+        # 但只放開自己這次的：等太久、另一次已經接手甚至種好了的話，不能把它退回去
+        db.rollback()
+        db.refresh(day)
+        if day.status == "planting" and day.planting_started_at == now:
+            day.status = "collecting"
+            day.planting_started_at = None
+            db.commit()
+        if isinstance(e, ai.AIError):
+            raise ai_http_error(e)
+        raise
 
+
+async def grow_tree(db, day: Day, days_ago: int) -> dict:
+    """把那天的話交給 AI，長成日記存起來。失敗就往外丟，由 plant_day 放開那天。"""
+    date = day.date
     # 照片直接附進請求，prompt 裡只用編號指涉——本機路徑不必讓 AI 知道。
     # 送不出去的照片（格式不支援、太大）只標記樹看不到，種樹照常。
     # 解碼與縮圖是 CPU 工作，丟到執行緒做，不卡住 event loop。
@@ -420,21 +474,17 @@ async def plant_day(db, date: datetime.date, now: datetime.datetime) -> dict:
         memories=[m.content for m in all_memories[-MEMORY_PROMPT_LIMIT:]],
         recent_diaries=recent_diaries,
     )
-    try:
-        data = await ai.ask(prompt, prompts.PLANT_SCHEMA, images=images, profile="plant")
-    except ai.AIError as e:
-        day.status = "collecting"
-        day.planting_started_at = None
-        db.commit()
-        raise ai_http_error(e)
+    data = await ai.ask(prompt, prompts.PLANT_SCHEMA, images=images, profile="plant")
 
     diary = str(data.get("diary") or "").strip()
     tree_reply = str(data.get("tree_reply") or "").strip()
     if not diary or not tree_reply:
-        day.status = "collecting"
-        day.planting_started_at = None
-        db.commit()
-        raise HTTPException(502, TREE_ASLEEP)
+        raise ai.AIError("日記或樹的回覆是空的")
+
+    # 等太久、另一次接手而且先種好了：那棵才算數，不蓋掉它、也不重複記下記憶
+    db.refresh(day)
+    if day.status == "planted":
+        return day_dict(day, date)
 
     day.diary_text = diary
     day.emotion = ai.normalize_emotion(data.get("emotion"))
@@ -446,6 +496,10 @@ async def plant_day(db, date: datetime.date, now: datetime.datetime) -> dict:
     )
     day.status = "planted"
     day.planted_at = models.now_local()
+
+    # 週一看過上週的週報，才回頭補種週日：那份週報裡沒有這一天，放掉它，
+    # 下次打開重新整理
+    db.execute(delete(WeeklyReport).where(WeeklyReport.week_start == week_start_of(date)))
 
     # 順手記下值得長期記住的事（搭種樹的便車，不另外呼叫 AI）。
     # 記憶欄位壞掉就當沒有——不能因為記憶失敗讓種樹跟著失敗。
@@ -515,6 +569,12 @@ def get_day(date_str: str, db=Depends(get_db)):
 # ---------- 樹記得的事 ----------
 
 
+def let_go_of(db, m: Memory) -> None:
+    """放下一條記憶，留個記號讓匯入舊檔時不會把它帶回來。"""
+    db.merge(ForgottenMemory(content_hash=models.memory_hash(m.content)))
+    db.delete(m)
+
+
 def memory_dict(m: Memory) -> dict:
     return {
         "id": m.id,
@@ -537,12 +597,21 @@ def delete_memory(memory_id: int, db=Depends(get_db)):
     m = db.get(Memory, memory_id)
     if m is None:
         raise HTTPException(404, "樹已經放下這件事了")
-    db.delete(m)
+    let_go_of(db, m)
     db.commit()
     return {"ok": True}
 
 
 # ---------- 週報 ----------
+
+
+# 一次只整理一份：同時要同一週（兩個分頁、連點）不必付兩次錢，
+# 兩週一起整理還會互相蓋掉對記憶的修改
+report_lock = asyncio.Lock()
+
+
+def week_start_of(date: datetime.date) -> datetime.date:
+    return date - datetime.timedelta(days=date.weekday())
 
 
 @app.get("/api/reports/{week_start}")
@@ -558,20 +627,35 @@ async def get_report(week_start: str, db=Depends(get_db)):
     today = models.effective_date(models.now_local())
     if week_end >= today:
         return {"status": "growing", "message": "這週還在生長中 🌱"}
+    # 整理好的直接給，不必排隊：別週正在整理時，看過的這週不該跟著等
+    if cached := cached_report(db, ws):
+        return cached
+    async with report_lock:
+        return await weekly_report(db, ws, week_end)
 
+
+def cached_report(db, ws: datetime.date) -> dict | None:
     cached = db.scalar(select(WeeklyReport).where(WeeklyReport.week_start == ws))
-    if cached:
-        return {
-            "status": "ready",
-            "report": json.loads(cached.content_json),
-            "generated_at": cached.created_at.isoformat(),
-        }
+    if cached is None:
+        return None
+    return {
+        "status": "ready",
+        "report": json.loads(cached.content_json),
+        "generated_at": cached.created_at.isoformat(),
+    }
 
-    days = db.scalars(
+
+async def weekly_report(db, ws: datetime.date, week_end: datetime.date) -> dict:
+    # 排隊的時候，前面那個可能已經把這一週整理好了
+    if cached := cached_report(db, ws):
+        return cached
+
+    planted = (
         select(Day)
         .where(Day.date >= ws, Day.date <= week_end, Day.status == "planted")
         .order_by(Day.date)
-    ).all()
+    )
+    days = db.scalars(planted).all()
     if not days:
         return {"status": "empty", "message": "這一週是安靜的土壤"}
 
@@ -584,6 +668,7 @@ async def get_report(week_start: str, db=Depends(get_db)):
         for d in days
     ]
     mems = db.scalars(select(Memory).order_by(Memory.id)).all()
+    mem_ids = [m.id for m in mems]
     try:
         data = await ai.ask(
             prompts.weekly_prompt(diaries, memories=[m.content for m in mems]),
@@ -600,9 +685,23 @@ async def get_report(week_start: str, db=Depends(get_db)):
         "advice": str(data.get("advice") or ""),
     }
 
-    # 記憶整理：AI 只拿得到現有清單，所以使用者刪掉的事不會復活。
+    generated_at = models.now_local()
+    result = {
+        "status": "ready",
+        "report": report,
+        "generated_at": generated_at.isoformat(),
+    }
+    db.expire_all()
+    # 整理的這段時間那一週又補種了一天：這份給人看，但不存，
+    # 下次打開把那天也整理進去
+    if len(db.scalars(planted).all()) != len(diaries):
+        return result
+
+    # 記憶整理：AI 只拿得到現有清單，所以使用者刪掉的事不會復活。整理途中才放下
+    # 的也一樣——合併後的句子可能還帶著那件事，這次就不套用，留給下一份週報。
     # 回空清單視為可疑——樹不該在一次週報裡忘掉所有事——不套用。
-    if mems:
+    still_there = set(db.scalars(select(Memory.id)).all())
+    if mems and all(m_id in still_there for m_id in mem_ids):
         curated = ai.normalize_memories(data.get("memories"), MEMORY_KEEP_LIMIT)
         if curated:
             today_date = models.effective_date(models.now_local())
@@ -613,19 +712,16 @@ async def get_report(week_start: str, db=Depends(get_db)):
             keep = set(curated)
             for m in mems:
                 if m.content not in keep:
-                    db.delete(m)
-    row = WeeklyReport(
-        week_start=ws,
-        content_json=json.dumps(report, ensure_ascii=False),
-        created_at=models.now_local(),
+                    let_go_of(db, m)
+    db.add(
+        WeeklyReport(
+            week_start=ws,
+            content_json=json.dumps(report, ensure_ascii=False),
+            created_at=generated_at,
+        )
     )
-    db.add(row)
     db.commit()
-    return {
-        "status": "ready",
-        "report": report,
-        "generated_at": row.created_at.isoformat(),
-    }
+    return result
 
 
 # ---------- AI 費用 ----------
@@ -807,9 +903,17 @@ async def import_all(file: UploadFile = File(...), db=Depends(get_db)):
 
     backup = backup_database(db)
 
+    # 話全收回、什麼都沒留下的那天不算「已經有的一天」：讓出位置給匯入的
+    for empty in db.scalars(
+        select(Day).where(Day.status == "collecting", ~Day.messages.any())
+    ):
+        if any(d.date == empty.date for d in payload.days):
+            db.delete(empty)
+    db.flush()
     existing_dates = set(db.scalars(select(Day.date)).all())
     existing_weeks = set(db.scalars(select(WeeklyReport.week_start)).all())
     existing_memories = set(db.scalars(select(Memory.content)).all())
+    forgotten = set(db.scalars(select(ForgottenMemory.content_hash)).all())
     result = {
         "backup": str(backup) if backup else None,
         "days_added": 0,
@@ -845,10 +949,16 @@ async def import_all(file: UploadFile = File(...), db=Depends(get_db)):
             planted_at=d.planted_at if planted else None,
         )
         for m in d.messages:
-            if m.photo and not (models.PHOTOS_DIR / m.photo).is_file():
+            # 檔名照存不丟（丟了就永遠接不回來），但跑出 photos 資料夾的路徑不認
+            file = photo_file(m.photo) if m.photo else None
+            if m.photo and not (file and file.is_file()):
                 result["photos_missing"] += 1
             day.messages.append(
-                Message(content=m.content, photo_path=m.photo, created_at=m.created_at)
+                Message(
+                    content=m.content,
+                    photo_path=m.photo if file else None,
+                    created_at=m.created_at,
+                )
             )
         db.add(day)
         result["days_added"] += 1
@@ -868,7 +978,8 @@ async def import_all(file: UploadFile = File(...), db=Depends(get_db)):
         result["reports_added"] += 1
 
     for mem in payload.memories:
-        if mem.content in existing_memories:
+        # 放下過的也不再進來：刪了就是刪了，匯入舊檔也不會復活
+        if mem.content in existing_memories or models.memory_hash(mem.content) in forgotten:
             result["memories_skipped"] += 1
             continue
         existing_memories.add(mem.content)

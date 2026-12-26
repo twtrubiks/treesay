@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import os
 from pathlib import Path
 
@@ -112,6 +113,21 @@ class Memory(Base):
     # 樹記下這件事的那天（種樹的日記日期；週報整理合併出的新條目則是整理當天）
     source_date: Mapped[datetime.date] = mapped_column(index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(default=now_local)
+
+
+class ForgottenMemory(Base):
+    """放下過的記憶留的記號：匯入舊檔時認得出來，刪掉的事才不會復活。
+
+    只存雜湊、不存內容——放下的話，就不該還留在磁碟上。
+    """
+
+    __tablename__ = "forgotten_memories"
+
+    content_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+def memory_hash(content: str) -> str:
+    return hashlib.sha256(content.encode()).hexdigest()
 
 
 class WeeklyReport(Base):
