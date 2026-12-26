@@ -153,6 +153,26 @@ class TestMessageToPlant:
         assert ai.API_KEY_ENV in r.json()["detail"]
         assert client.post("/api/messages", data={"content": "再試"}).status_code == 201
 
+    @pytest.mark.parametrize(
+        ("error", "hint"),
+        [
+            (ai.AIOutOfCreditError("x"), "額度"),
+            (ai.AIModelUnavailableError("x"), "模型"),
+            (ai.AIUnreachableError("x"), "網路"),
+        ],
+    )
+    def test_fixable_failure_says_what_to_do(
+        self, client, clock, monkeypatch, error, hint
+    ):
+        async def fail(*args, **kwargs):
+            raise error
+
+        monkeypatch.setattr(ai, "ask", fail)
+        client.post("/api/messages", data={"content": "嗨"})
+        r = client.post("/api/today/plant")
+        assert hint in r.json()["detail"]
+        assert client.get("/api/today").json()["status"] == "collecting"
+
     def test_missing_key_returns_503(self, client, clock, monkeypatch):
         client.post("/api/messages", data={"content": "嗨"})
         monkeypatch.delenv(ai.API_KEY_ENV)

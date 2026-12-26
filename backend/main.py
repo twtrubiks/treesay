@@ -43,6 +43,12 @@ KEY_MISSING = (
 KEY_INVALID = (
     f"樹在等你開門 🌿 這把 API key 打不開門，請確認 {ai.API_KEY_ENV} 是否正確。"
 )
+UNREACHABLE = "連不上森林，等網路順一點再試一次 🌙"
+OUT_OF_CREDIT = "樹的養分用完了 🍂 到 Claude Console 補一點額度，或把花費上限調高，樹就會醒來"
+MODEL_UNAVAILABLE = (
+    "這把 key 的帳號還用不了這個模型 🌿 在 .env 用 TREESAY_PLANT_MODEL、TREESAY_WEEKLY_MODEL"
+    " 換一個，再重新啟動樹說。"
+)
 PLANTING_STALE_SECONDS = 300
 
 # 今天之外還能回頭補種的天數。窗口刻意留短：如果任何一天都補得回來，森林就從
@@ -79,6 +85,12 @@ def ai_http_error(exc: ai.AIError) -> HTTPException:
         return HTTPException(503, KEY_MISSING)
     if isinstance(exc, ai.AIKeyInvalidError):
         return HTTPException(503, KEY_INVALID)
+    if isinstance(exc, ai.AIOutOfCreditError):
+        return HTTPException(503, OUT_OF_CREDIT)
+    if isinstance(exc, ai.AIModelUnavailableError):
+        return HTTPException(503, MODEL_UNAVAILABLE)
+    if isinstance(exc, ai.AIUnreachableError):
+        return HTTPException(502, UNREACHABLE)
     return HTTPException(502, TREE_ASLEEP)
 
 models.init_db()

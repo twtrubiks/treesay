@@ -458,6 +458,79 @@ class TestProfiles:
         assert ai.unpriced_models() == ["claude-opus-9"]
 
 
+class TestActionableFailures:
+    """使用者自己能修的失敗要認得出來，不能都變成「樹睡著了」。也不重試：重按不會好。"""
+
+    @staticmethod
+    def error(status, **error):
+        return anthropic.APIStatusError(
+            error.get("message", "x"),
+            response=httpx2.Response(status, request=REQUEST),
+            body={"type": "error", "error": error},
+        )
+
+    @pytest.mark.parametrize(
+        ("status", "error", "expected"),
+        [
+            (
+                400,
+                {
+                    "type": "invalid_request_error",
+                    "message": "Your credit balance is too low to access the Anthropic API.",
+                },
+                ai.AIOutOfCreditError,
+            ),
+            (
+                400,
+                {
+                    "type": "invalid_request_error",
+                    "message": "You have reached your specified API usage limits.",
+                },
+                ai.AIOutOfCreditError,
+            ),
+            (402, {"type": "billing_error"}, ai.AIOutOfCreditError),
+            (
+                429,
+                {
+                    "type": "rate_limit_error",
+                    "details": {"error_code": "enforced_spend_limit_reached"},
+                },
+                ai.AIOutOfCreditError,
+            ),
+            (404, {"type": "not_found_error"}, ai.AIModelUnavailableError),
+            (403, {"type": "permission_error"}, ai.AIModelUnavailableError),
+            (
+                400,
+                {
+                    "type": "invalid_request_error",
+                    "message": "In order to access this model, ...",
+                },
+                ai.AIModelUnavailableError,
+            ),
+        ],
+    )
+    def test_told_apart_and_not_retried(self, monkeypatch, status, error, expected):
+        captured = install_client(monkeypatch, self.error(status, **error))
+        with pytest.raises(expected):
+            asyncio.run(ai.ask("hi", SCHEMA))
+        assert len(captured["requests"]) == 1
+
+    def test_firewall_403_is_not_blamed_on_the_model(self, monkeypatch):
+        """防火牆也回 403：那時叫人換模型只是白忙。"""
+        install_client(monkeypatch, self.error(403, type="proxy_denied"))
+        with pytest.raises(ai.AIError) as e:
+            asyncio.run(ai.ask("hi", SCHEMA))
+        assert type(e.value) is ai.AIError
+
+    def test_no_network_retried_once_then_says_so(self, monkeypatch):
+        captured = install_client(
+            monkeypatch, anthropic.APIConnectionError(request=REQUEST)
+        )
+        with pytest.raises(ai.AIUnreachableError):
+            asyncio.run(ai.ask("hi", SCHEMA))
+        assert len(captured["requests"]) == 2
+
+
 class TestUsage:
     """每個回應記一筆用量，給「AI 費用」頁加總。"""
 

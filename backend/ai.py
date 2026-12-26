@@ -154,6 +154,54 @@ class AIKeyInvalidError(AIKeyError):
     """API key 被 API 拒絕（401）。"""
 
 
+class AIUnreachableError(AIError):
+    """連不上 Claude API。照樣重試一次，但給使用者看的話不同：該檢查的是網路。"""
+
+
+class AIOutOfCreditError(AIError):
+    """額度用完、到了花費上限——等再久也不會自己好。不重試。"""
+
+
+class AIModelUnavailableError(AIError):
+    """這個帳號用不了設定的模型（名字打錯，或 Opus 5.6 要允許保留資料 30 天）。不重試。"""
+
+
+# 重按幾次也不會好的失敗，重試只是讓人多等
+NO_RETRY = (AITimeoutError, AIKeyError, AIOutOfCreditError, AIModelUnavailableError)
+
+
+def service_error(e: anthropic.APIStatusError) -> AIError:
+    """把 API 回的錯誤分成「使用者自己能修」與「等等再來」。
+
+    額度與模型的問題沒有專屬的狀態碼，只能看錯誤內容。認不出來的一律當一般失敗。
+    """
+    body = e.body if isinstance(e.body, dict) else {}
+    error = body.get("error") if isinstance(body.get("error"), dict) else {}
+    details = error.get("details") if isinstance(error.get("details"), dict) else {}
+    message = str(error.get("message") or "")
+    status = e.status_code
+    if (
+        error.get("type") == "billing_error"
+        or details.get("error_code") == "enforced_spend_limit_reached"
+        or status == 400
+        and (
+            message.startswith("You have reached your specified")
+            or "credit balance is too low" in message
+        )
+    ):
+        return AIOutOfCreditError("額度用完了")
+    # 403 不一定是 Claude 說的：防火牆、不支援的地區也回 403，那時換模型沒有用
+    if (
+        status == 404
+        or status == 403
+        and error.get("type") == "permission_error"
+        or status == 400
+        and message.startswith("In order to access this model")
+    ):
+        return AIModelUnavailableError("這個帳號用不了這個模型")
+    return AIError(f"Claude API 失敗：{e}")
+
+
 def api_key() -> str | None:
     return os.environ.get(API_KEY_ENV, "").strip() or None
 
@@ -370,9 +418,14 @@ async def _create(prompt: str, schema: dict, images: list[dict], profile: str):
             raise AITimeoutError(f"Claude API 逾時（{TIMEOUT_SECONDS}s）") from None
         except anthropic.AuthenticationError as e:
             raise AIKeyInvalidError(f"{API_KEY_ENV} 被拒絕") from e
+        except anthropic.APIConnectionError as e:
+            logger.warning("連不上 Claude API：%s", e)
+            raise AIUnreachableError("連不上 Claude API") from e
+        except anthropic.APIStatusError as e:
+            # 前端看到的是療癒文案，原文留在後端 log 供自行診斷
+            logger.warning("Claude API 失敗：%s", e)
+            raise service_error(e) from e
         except anthropic.APIError as e:
-            # 前端只會看到療癒文案，真正的原因（額度用完、模型名打錯……）
-            # 留在後端 log 供自行診斷
             logger.warning("Claude API 失敗：%s", e)
             raise AIError(f"Claude API 失敗：{e}") from e
     record_usage(profile, model, response.usage)
@@ -387,7 +440,7 @@ async def ask(
 ) -> dict:
     """呼叫 Claude 並回傳符合 schema 的 dict；失敗重試 1 次。
 
-    逾時與 key 的問題不重試：前者會把 planting 拖過逾期時間，後者重按也不會好。
+    逾時不重試，會把 planting 拖過逾期時間；key、額度、模型的問題也不重試，重按不會好。
     profile 決定模型與 effort（見 DEFAULT_PROFILES 與 resolve_profile）。
     """
     last_error = AIError("AI 呼叫失敗")
@@ -395,7 +448,7 @@ async def ask(
         try:
             response = await _create(prompt, schema, images or [], profile)
             return parse_response(response)
-        except (AITimeoutError, AIKeyError):
+        except NO_RETRY:
             raise
         except AIError as e:
             last_error = e
