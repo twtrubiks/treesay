@@ -28,9 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,19 +66,19 @@ const val REPORT_NEEDS_KEY = "整理週報要請 Claude 幫忙，把這一週的
 
 /**
  * 週報：森林朋友幫你寫的週記。週一到週日，過完的週才整理（生成一次後永久快取），
- * 這週還在生長中。預設打開最近一個已結束的週。
+ * 這週還在生長中。[chosen] 是使用者挑的那一週，還沒挑過就打開最近一個已結束的週。
  */
 @Composable
-fun ReportScreen(onOpenForest: () -> Unit, needKey: (reason: String) -> Unit) {
+fun ReportScreen(chosen: LocalDate?, onChoose: (LocalDate) -> Unit, onOpenForest: () -> Unit, needKey: (reason: String) -> Unit) {
     val container = LocalContext.current.container
     val today = TreeDay.effectiveDate(LocalDateTime.now())
     val thisWeek = today.minusDays((today.dayOfWeek.value - 1).toLong())
     val weeks = (0 until 8).map { thisWeek.minusWeeks(it.toLong()) }
-    var selectedText by rememberSaveable { mutableStateOf(weeks[1].toString()) }
-    val selected = LocalDate.parse(selectedText)
+    val selected = chosen ?: weeks[1]
+    var attempt by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<ReportState>(ReportState.Loading) }
 
-    LaunchedEffect(selected) {
+    LaunchedEffect(selected, attempt) {
         state = ReportState.Loading
         state = try {
             val result = container.report(selected)
@@ -114,18 +114,18 @@ fun ReportScreen(onOpenForest: () -> Unit, needKey: (reason: String) -> Unit) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (week in weeks) {
-                val chosen = week == selected
+                val active = week == selected
                 val shape = RoundedCornerShape(14.dp)
                 Text(
                     weekLabel(week) + if (week == thisWeek) "（本週）" else "",
                     Modifier
                         .clip(shape)
-                        .background(if (chosen) Accent else Color.Transparent, shape)
-                        .border(1.dp, if (chosen) Accent else Border, shape)
-                        .clickable { selectedText = week.toString() }
+                        .background(if (active) Accent else Color.Transparent, shape)
+                        .border(1.dp, if (active) Accent else Border, shape)
+                        .clickable { onChoose(week) }
                         .testTag("week_$week")
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    color = if (chosen) AccentContrast else InkSoft,
+                    color = if (active) AccentContrast else InkSoft,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -146,7 +146,9 @@ fun ReportScreen(onOpenForest: () -> Unit, needKey: (reason: String) -> Unit) {
                     QuietCard(if (s.error.kind == TreeSayException.Kind.KEY_MISSING) REPORT_NEEDS_KEY else s.error.message.orEmpty()) {
                         Pill("連上森林") { needKey(REPORT_NEEDS_KEY) }
                     }
-                else -> QuietCard(s.error.message ?: Diary.TREE_ASLEEP)
+                else -> QuietCard(s.error.message ?: Diary.TREE_ASLEEP) {
+                    Pill("再試一次", filled = false) { attempt++ }
+                }
             }
             is ReportState.Loaded -> when (val result = s.result) {
                 WeeklyResult.Growing -> QuietCard("這週還在生長中 🌱", "等這週過完，森林朋友會幫你整理。")

@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,6 +48,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -61,6 +66,20 @@ import kotlinx.coroutines.withContext
 val CardShape = RoundedCornerShape(20.dp)
 val UserBubbleShape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
 val TreeBubbleShape = RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
+
+/**
+ * 按了按鈕之後才冒出來的話（問一句、結果、哪裡不對）：剛好在畫面外的話捲進來，不然看起來像沒按到。
+ * [key] 變了就再捲一次。
+ */
+@Composable
+fun Modifier.comesIntoView(key: Any? = Unit): Modifier {
+    val here = remember { BringIntoViewRequester() }
+    LaunchedEffect(key) {
+        withFrameNanos {} // 剛冒出來，等它先排好位置
+        here.bringIntoView()
+    }
+    return bringIntoViewRequester(here)
+}
 
 /** 每一頁的大標題（明體），網頁版的 `.title`。 */
 @Composable
@@ -153,9 +172,7 @@ fun BodyText(text: String, modifier: Modifier = Modifier, color: Color = Ink, si
 fun PhotoThumb(path: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val image by produceState<ImageBitmap?>(null, path) {
-        value = withContext(Dispatchers.IO) {
-            context.container.diary.photoFile(path)?.let { PhotoPrep.thumbnail(it, 720)?.asImageBitmap() }
-        }
+        value = context.container.diary.photoFile(path)?.let { PhotoPrep.thumbnail(it, 720)?.asImageBitmap() }
     }
     image?.let {
         Image(
@@ -245,10 +262,18 @@ fun BoxScope.Toast(message: String?, onDismiss: () -> Unit) {
 
 /** 一個安靜的文字按鈕（網頁版的小字連結）。 */
 @Composable
-fun QuietLink(text: String, modifier: Modifier = Modifier, color: Color = InkMute, size: Int = 15, onClick: () -> Unit) {
+fun QuietLink(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = InkMute,
+    size: Int = 15,
+    describe: String? = null,
+    onClick: () -> Unit,
+) {
     Text(
         text,
-        modifier
+        // ✎、✕ 這種只有符號的，螢幕閱讀器念不出它是做什麼的
+        (if (describe == null) modifier else modifier.semantics { contentDescription = describe })
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 6.dp),

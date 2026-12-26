@@ -1,7 +1,7 @@
 package com.twtrubiks.treesay
 
-import android.content.Context
-import android.net.Uri
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -18,15 +18,22 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,27 +56,43 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
+
+private const val PHOTO_UNREADABLE = "這張照片讀不到，換一張試試 🌙"
+private const val PHOTO_COMING = "照片還在過來的路上，等它到了再種 🌱 不想等的話，按旁邊的 ✕"
 
 private enum class Overlay { NONE, GROWING, DONE }
 
@@ -84,6 +107,7 @@ const val PLANT_NEEDS_KEY = "種樹要請 Claude 幫忙，把今天說的話整�
  */
 @Composable
 fun TodayScreen(
+    draft: Draft,
     onOpenDay: (LocalDate) -> Unit,
     onOpenSettings: () -> Unit,
     pendingPlant: LocalDate?,
@@ -101,26 +125,90 @@ fun TodayScreen(
     // 轉螢幕時不能丟：樹正在回話的時候轉了一下，回話就不見了
     var overlay by rememberSaveable { mutableStateOf(Overlay.NONE) }
     var error by remember { mutableStateOf<String?>(null) }
-    var input by rememberSaveable { mutableStateOf("") }
-    var photo by rememberSaveable { mutableStateOf<String?>(null) }
-    // 按下「聊聊這個」後，把問題留在輸入框上方——按鈕說了「這個」，寫的時候就得看得到是什麼
-    var answering by rememberSaveable { mutableStateOf<String?>(null) }
-    var questionHidden by rememberSaveable { mutableStateOf(false) }
-    var editingId by remember { mutableStateOf<String?>(null) }
-    var editText by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
+    var damaged by remember { mutableStateOf(false) }
+    // 上次沒讀到日記，畫面可能是舊的、甚至是空的
+    var unread by remember { mutableStateOf(false) }
+    // 按了 ✕、還沒確定要不要收回的那一則
+    var retracting by remember { mutableStateOf<String?>(null) }
+    var greeting by remember { mutableStateOf(Format.greeting(LocalDateTime.now().toLocalTime())) }
     var nudge by remember { mutableStateOf(0) }
     val composerFocus = remember { FocusRequester() }
     val scroll = rememberScrollState()
 
     suspend fun reload() {
-        today = withContext(Dispatchers.IO) { diary.today() }
+        unread = true
+        val (view, broken) = withContext(Dispatchers.IO) { diary.today() to container.damageToTell() }
+        today = view
+        damaged = broken
+        unread = false
+    }
+
+    /**
+     * 把輸入框裡的話和照片存進今天。沒有東西要存也算成功；存不進去的話東西留在輸入框，回 false。
+     * 拿著 [Draft.sending] 才能叫（連點「丟給樹」、剛送出就按種樹）：後到的等前一份存完，那時輸入框已經空了。
+     */
+    suspend fun keepDraft(): Boolean {
+        val typed = draft.input
+        val text = typed.trim()
+        val photo = draft.photo
+        if (text.isEmpty() && photo == null) return true
+        return try {
+            // 存進去和清空輸入框要一起做完：中途切去別頁的話，回來那句話不能又躺在輸入框裡
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) {
+                    diary.send(text, photo?.let(draft::photoFile)?.let { NewPhoto(it.readBytes(), ".${it.extension}") })
+                }
+                // 照片存進去要一下子，這段時間又打的字、換的照片是下一則，不能一起清掉
+                draft.input = draft.input.removePrefix(typed)
+                if (draft.photo == photo) draft.dropPhoto()
+                draft.stopAnswering()
+            }
+            reload()
+            true
+        } catch (e: TreeSayException) {
+            error = e.message
+            false
+        } catch (e: IOException) {
+            error = PHOTO_UNREADABLE
+            false
+        }
+    }
+
+    /**
+     * 改到一半的那則照現在的樣子存好。沒改，或整句被清空（想整句拿掉請用收回）：安靜退出，不打擾也不報錯。
+     * 存不進去的話輸入框留著，改好的字不能不見。一樣要拿著 [Draft.sending] 才能叫。
+     */
+    suspend fun keepEdit(): Boolean {
+        val message = today?.day?.messages?.firstOrNull { it.id == draft.editingId }
+        val text = draft.editText.trim()
+        draft.editingId = null
+        if (message == null || text == message.content || (text.isEmpty() && message.photo == null)) return true
+        return try {
+            withContext(NonCancellable + Dispatchers.IO) { diary.edit(message.id, text) }
+            reload()
+            true
+        } catch (e: TreeSayException) {
+            draft.editingId = message.id
+            error = e.message
+            false
+        }
     }
 
     suspend fun follow(date: LocalDate, workId: java.util.UUID) {
         val failure = PlantWorker.await(context, workId)
-        reload()
-        if (failure == null) {
+        PlantWorker.takeFailure(date)
+        try {
+            reload()
+        } catch (e: TreeSayException) {
+            overlay = Overlay.NONE
+            error = failure?.message ?: e.message
+            return
+        }
+        if (failure == null && today?.day?.date != date) {
+            // 等樹長的時候跨過了凌晨 4:00：首頁已經是新的一天，樹長在昨天，帶人去看它
+            overlay = Overlay.NONE
+            onOpenDay(date)
+        } else if (failure == null) {
             overlay = Overlay.DONE
         } else {
             overlay = Overlay.NONE
@@ -133,81 +221,111 @@ fun TodayScreen(
     }
 
     fun plant() {
-        val date = today?.day?.date ?: return
-        if (container.keyStore.get() == null) {
-            needKeyToPlant(PLANT_NEEDS_KEY, date)
+        val day = today?.day ?: return
+        val date = day.date
+        if (draft.takingPhoto) {
+            // 照片從雲端過來可能要很久。先蓋上「樹正在長大」的話，會連不等它的 ✕ 都按不到
+            error = PHOTO_COMING
             return
         }
-        overlay = Overlay.GROWING
-        scope.launch { follow(date, PlantWorker.start(context, date)) }
+        // 種下之後就不能再說、再改了：改到一半的那則、輸入框裡還沒送出的那句，先一起收下。
+        // 還沒有 key 也一樣：拿到 key 時可能過了凌晨 4:00，沒先收下的話，那句就不在要種的那一天裡
+        val hasKey = container.keyStore.get() != null
+        if (hasKey) overlay = Overlay.GROWING
+        // 上一次的話還掛著就再按，又是同一句的話，它會照上一次的時間很快就不見
+        error = null
+        scope.launch {
+            var kept = false
+            val work = withContext(NonCancellable) {
+                draft.sending.withLock {
+                    kept = day.status != DayStatus.COLLECTING || (keepEdit() && keepDraft())
+                    if (kept && hasKey) PlantWorker.start(context, date) else null
+                }
+            }
+            when {
+                work != null -> follow(date, work)
+                kept -> needKeyToPlant(PLANT_NEEDS_KEY, date)
+                else -> overlay = Overlay.NONE
+            }
+        }
     }
 
     // 剛給完 key 回來：接著種剛剛要種的那天
     LaunchedEffect(pendingPlant, today?.day?.date) {
-        if (pendingPlant != null && pendingPlant == today?.day?.date) {
+        val date = today?.day?.date
+        if (pendingPlant == null || date == null) return@LaunchedEffect
+        if (pendingPlant == date) {
             onPendingPlantTaken()
             plant()
+        } else {
+            // 去拿 key 的時候跨過了凌晨 4:00：那天已經是昨天，到那天的頁面接著種
+            onOpenDay(pendingPlant)
         }
     }
 
-    // 新的一句話進來，捲到最下面讓人看到它
+    // 新的一句話進來，捲到最下面讓人看到它。剛打開、收回一則的時候不捲：人正在看的地方不要自己跑掉
+    var shownMessages by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(today?.day?.messages?.size) {
-        delay(80)
-        scroll.animateScrollTo(scroll.maxValue)
+        val size = today?.day?.messages?.size ?: return@LaunchedEffect
+        val before = shownMessages
+        shownMessages = size
+        if (before != null && size > before) {
+            delay(80)
+            scroll.animateScrollTo(scroll.maxValue)
+        }
     }
 
     LaunchedEffect(Unit) {
+        // 正在種的那份工作要先問、再讀日記：反過來的話，中間剛好種完，畫面會停在種下之前。
+        // 不能只看日記的狀態——剛按下種樹就轉螢幕的話，工作排好了，那天還沒標成正在種
+        val date = TreeDay.effectiveDate(LocalDateTime.now())
+        // 剛按下送出或種樹就轉螢幕、切頁：等那一份收好再看，不然畫面上會少一則、或沒接上正在種的樹
+        val work = draft.sending.withLock { PlantWorker.running(context, date) }
         try {
             reload()
-        } catch (e: Exception) {
-            error = Diary.TREE_ASLEEP
+        } catch (e: TreeSayException) {
+            // 日記本剛被發現壞了的話，這時已經換成空的一本，再讀一次就讀得到
+            runCatching { reload() }.onFailure { error = Diary.TREE_ASLEEP }
         }
-        // 上次種到一半就離開了：樹還在長的話接著等它，沒在長的話留著「再種一次」
-        val day = today?.day
-        if (day?.status == DayStatus.PLANTING) {
-            overlay = Overlay.GROWING
-            PlantWorker.running(context, day.date)?.let { follow(day.date, it) }
-        } else if (overlay == Overlay.GROWING) {
-            // 等樹長的時候轉了螢幕，轉完樹已經長好（或沒長成）：長好了接著給人看樹的回話
-            overlay = if (day?.status == DayStatus.PLANTED) Overlay.DONE else Overlay.NONE
+        val status = today?.day?.status
+        overlay = when {
+            // 上次種到一半就離開了：樹還在長的話接著等它
+            work != null || status == DayStatus.PLANTING -> Overlay.GROWING
+            // 等的時候轉了螢幕，轉完已經長好：接著給人看樹的回話
+            status == DayStatus.PLANTED && overlay != Overlay.NONE -> Overlay.DONE
+            // 昨晚看完樹的回話就睡了，隔天回來：今天還沒種，不能停在一張空的回話上
+            else -> Overlay.NONE
         }
-        // 每分鐘對一次日期——開著跨過凌晨 4:00 的話，今天還停在前一天，不重抓就寫不了今天
-        while (true) {
-            delay(60_000)
-            val now = TreeDay.effectiveDate(LocalDateTime.now())
-            if (overlay == Overlay.NONE && today?.day?.date != now) {
-                runCatching { reload() }
-                // 新的一天有新的問題：昨天按過「先不想」、答到一半的引用都不該跟過來
-                questionHidden = false
-                answering = null
+        // 等的時候切去別頁、樹沒種成：回來要說得出為什麼，不然看起來像從沒按過
+        if (work != null) follow(date, work) else PlantWorker.takeFailure(date)?.let { error = it.message }
+    }
+
+    // 每分鐘、以及每次回到畫面上對一次日期。只靠計時不夠：手機睡著時它也停著，
+    // 早上打開會先看到昨天那一頁，過一會兒才自己跳成今天
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val shown = today?.day?.date
+                val stale = shown != null && shown != TreeDay.effectiveDate(LocalDateTime.now())
+                if (overlay == Overlay.NONE && (stale || unread)) {
+                    runCatching { reload() }
+                }
+                greeting = Format.greeting(LocalDateTime.now().toLocalTime())
+                delay(60_000)
             }
         }
     }
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) photo = uri.toString()
-    }
-
-    fun send() {
-        val text = input.trim()
-        val uri = photo
-        if ((text.isEmpty() && uri == null) || sending) return
-        sending = true
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    diary.send(text, uri?.let { readPhoto(context, it.toUri()) })
+        if (uri != null) {
+            scope.launch {
+                try {
+                    // 抄到一半切頁、按返回鍵，也要把它抄完
+                    withContext(NonCancellable) { draft.takePhoto(uri) }
+                } catch (e: IOException) {
+                    error = if ((e.cause as? ErrnoException)?.errno == OsConstants.ENOSPC) Diary.NO_SPACE else PHOTO_UNREADABLE
                 }
-                input = ""
-                photo = null
-                answering = null
-                reload()
-            } catch (e: TreeSayException) {
-                error = e.message
-            } catch (e: IOException) {
-                error = "這張照片讀不到，換一張試試 🌙"
-            } finally {
-                sending = false
             }
         }
     }
@@ -222,6 +340,9 @@ fun TodayScreen(
             }
         }
     }
+
+    // 正在打字的是哪一則改到一半的話
+    var focusedEdit by remember { mutableStateOf<String?>(null) }
 
     val view = today
     Box(Modifier.fillMaxSize()) {
@@ -246,7 +367,7 @@ fun TodayScreen(
                         QuietLink("設定", onClick = onOpenSettings)
                     }
                     Text(
-                        if (planted) "今天的樹已經種下了" else Format.greeting(LocalDateTime.now().toLocalTime()),
+                        if (planted) "今天的樹已經種下了" else greeting,
                         color = Ink,
                         fontSize = 25.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -266,20 +387,34 @@ fun TodayScreen(
                             )
                             EmotionTree(width = treeWidth, breathe = hasMessages, idle = true, seasonal = true)
                             HGap(16.dp)
-                            if (collecting) PlantButton(hasMessages, lit = evening && hasMessages, onClick = ::plant)
+                            // 打好了還沒送出也算有話：按下去會一起收下
+                            val hasWords = hasMessages || draft.input.isNotBlank() || draft.photo != null
+                            if (collecting) PlantButton(hasWords, lit = evening && hasWords, onClick = ::plant)
                         }
                     }
                     Gap(18.dp)
 
-                    if (collecting && !questionHidden) {
+                    if (damaged) {
+                        Card {
+                            BodyText(Diary.DAMAGED, size = 17)
+                            QuietLink("知道了", Modifier.padding(top = 6.dp)) {
+                                container.damageTold()
+                                damaged = false
+                            }
+                        }
+                        Gap(18.dp)
+                    }
+
+                    if (collecting && !draft.isHidden(day.date)) {
                         QuestionCard(
                             day.question,
                             onTalk = {
-                                answering = day.question
+                                // 按鈕說了「這個」，寫的時候就得看得到是什麼：把問題留在輸入框上方
+                                draft.answer(day.date)
                                 composerFocus.requestFocus()
                                 nudge++
                             },
-                            onHide = { questionHidden = true },
+                            onHide = { draft.hideQuestion(day.date) },
                         )
                         Gap(18.dp)
                     }
@@ -301,41 +436,69 @@ fun TodayScreen(
                             MessageRow(
                                 message = m,
                                 editable = collecting,
-                                editing = editingId == m.id,
-                                editText = editText,
-                                onEditText = { editText = it },
+                                editing = draft.editingId == m.id,
+                                editText = draft.editText,
+                                onEditText = { draft.editText = it },
                                 onStartEdit = {
-                                    editingId = m.id
-                                    editText = m.content
-                                },
-                                onSaveEdit = {
-                                    val text = editText.trim()
-                                    editingId = null
-                                    // 沒改，或整句被清空（想整句拿掉請用收回）：安靜退出，不打擾也不報錯
-                                    if (text != m.content && (text.isNotEmpty() || m.photo != null)) {
-                                        act { withContext(Dispatchers.IO) { diary.edit(m.id, text) } }
+                                    retracting = null
+                                    scope.launch {
+                                        draft.sending.withLock {
+                                            // 上一則改到一半就來改這一則：上一則先照現在的樣子收好
+                                            if (keepEdit()) {
+                                                draft.editText = m.content
+                                                draft.editingId = m.id
+                                            }
+                                        }
                                     }
                                 },
-                                onCancelEdit = { editingId = null },
-                                onRetract = { act { withContext(Dispatchers.IO) { diary.retract(m.id) } } },
+                                onSaveEdit = { scope.launch { draft.sending.withLock { keepEdit() } } },
+                                onCancelEdit = { draft.editingId = null },
+                                onEditFocus = { focused ->
+                                    if (focused) focusedEdit = m.id else if (focusedEdit == m.id) focusedEdit = null
+                                },
+                                retracting = retracting == m.id,
+                                onAskRetract = { retracting = m.id },
+                                onKeep = { retracting = null },
+                                onRetract = {
+                                    retracting = null
+                                    act { withContext(Dispatchers.IO) { diary.retract(m.id) } }
+                                },
                             )
                         }
                     }
                 }
 
                 if (collecting) {
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
+                    // 正在改前面說過的話、鍵盤又開著：橫著拿或小手機放不下兩個輸入框，下面這個先讓開。
+                    // 只是先不放上畫面，沒有拿掉：按「聊聊這個」還接得到游標，打到一半的字和照片也都在
+                    val giveWay = focusedEdit != null && focusedEdit == draft.editingId &&
+                        WindowInsets.isImeVisible && LocalConfiguration.current.screenHeightDp < 700
+                    Column(
+                        Modifier
+                            .layout { measurable, constraints ->
+                                val composer = measurable.measure(constraints)
+                                if (giveWay) layout(composer.width, 0) {} else layout(composer.width, composer.height) { composer.place(0, 0) }
+                            }
+                            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    ) {
                         Composer(
-                            input = input,
-                            onInput = { input = it },
-                            answering = answering,
-                            onDropAnswering = { answering = null },
-                            photo = photo,
+                            input = draft.input,
+                            onInput = { draft.input = it },
+                            answering = day.question.takeIf { draft.isAnswering(day.date) },
+                            onDropAnswering = draft::stopAnswering,
+                            photo = draft.photo?.let(draft::photoFile),
+                            takingPhoto = draft.takingPhoto,
                             onPickPhoto = {
                                 pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
-                            onClearPhoto = { photo = null },
-                            onSend = ::send,
+                            onClearPhoto = { if (draft.takingPhoto) draft.giveUpPhoto() else draft.dropPhoto() },
+                            onSend = {
+                                scope.launch {
+                                    // 照片可能要等很久。等的時候不佔著鎖，不然連改別則的字都沒反應
+                                    draft.photoTaken()
+                                    draft.sending.withLock { keepDraft() }
+                                }
+                            },
                             focus = composerFocus,
                             nudge = nudge,
                         )
@@ -359,7 +522,11 @@ fun TodayScreen(
                     day = day,
                     done = overlay == Overlay.DONE,
                     onRetry = ::plant,
-                    onClose = { overlay = Overlay.NONE },
+                    onClose = {
+                        overlay = Overlay.NONE
+                        // 樹的回話開著過了夜：關掉時首頁要換到新的一天
+                        act {}
+                    },
                 )
             }
         }
@@ -367,19 +534,19 @@ fun TodayScreen(
     }
 }
 
-/** 三個狀態陪一天走：沒訊息時沉睡、有訊息後等著、入夜亮起。 */
+/** 三個狀態陪一天走：還沒有話時沉睡、有話後等著、入夜亮起。 */
 @Composable
-private fun PlantButton(hasMessages: Boolean, lit: Boolean, onClick: () -> Unit) {
+private fun PlantButton(hasWords: Boolean, lit: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     val background by animateColorAsState(if (lit) Accent else Color.Transparent, tween(300), label = "lit")
     Text(
         "種下今天的樹 🌱",
         Modifier
-            .alpha(if (hasMessages) 1f else 0.35f)
+            .alpha(if (hasWords) 1f else 0.35f)
             .clip(shape)
             .background(background, shape)
             .border(1.dp, Accent, shape)
-            .clickable(enabled = hasMessages, onClick = onClick)
+            .clickable(enabled = hasWords, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         color = if (lit) AccentContrast else Accent,
         fontSize = 16.sp,
@@ -426,21 +593,27 @@ private fun MessageRow(
     onStartEdit: () -> Unit,
     onSaveEdit: () -> Unit,
     onCancelEdit: () -> Unit,
+    onEditFocus: (Boolean) -> Unit,
+    retracting: Boolean,
+    onAskRetract: () -> Unit,
+    onKeep: () -> Unit,
     onRetract: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalAlignment = Alignment.End) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (editable && !editing) {
                 // 改字與收回：平時淡淡的、不搶話，但看得見——完全隱形的話，打錯字的人只會以為說出去就改不了了
-                QuietLink("✎", color = InkFaint, size = 16, onClick = onStartEdit)
-                QuietLink("✕", color = InkFaint, size = 15, onClick = onRetract)
+                QuietLink("✎", color = InkFaint, size = 16, describe = "改這句話", onClick = onStartEdit)
+                QuietLink("✕", color = InkFaint, size = 15, describe = "收回這句話", onClick = onAskRetract)
                 HGap(2.dp)
             }
             if (editing) {
                 // 改字：泡泡原地變輸入框，不彈視窗——一句打錯的話不值得一個對話框
                 val focus = remember { FocusRequester() }
+                val whole = remember { BringIntoViewRequester() }
                 Column(
                     Modifier
+                        .bringIntoViewRequester(whole)
                         .widthIn(max = 300.dp)
                         .background(BgBubbleUser, UserBubbleShape)
                         .border(2.dp, Accent, UserBubbleShape)
@@ -450,7 +623,7 @@ private fun MessageRow(
                     BasicTextField(
                         editText,
                         onEditText,
-                        Modifier.focusRequester(focus).testTag("edit_input"),
+                        Modifier.focusRequester(focus).onFocusChanged { onEditFocus(it.isFocused) }.testTag("edit_input"),
                         textStyle = TextStyle(color = InkStrong, fontSize = 17.sp, lineHeight = 28.sp),
                         cursorBrush = SolidColor(Accent),
                     )
@@ -460,16 +633,28 @@ private fun MessageRow(
                     }
                 }
                 LaunchedEffect(Unit) { focus.requestFocus() }
+                // 鍵盤滑上來時系統只顧著讓游標看得見，「改好」會留在鍵盤後面
+                val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+                LaunchedEffect(keyboard) { if (keyboard > 0) whole.bringIntoView() }
             } else {
                 UserBubble(message, Modifier.widthIn(max = 280.dp))
             }
         }
-        Text(
-            "${Format.time(message.createdAt)} · 樹已經收下",
-            Modifier.padding(top = 3.dp, end = 4.dp),
-            color = InkMute,
-            fontSize = 13.sp,
-        )
+        if (retracting && editable && !editing) {
+            // 收回就真的拿不回來了，而 ✕ 又小、又緊貼著 ✎：問一次，問在別的位置，連點兩下也不會誤觸
+            Row(Modifier.comesIntoView(), verticalAlignment = Alignment.CenterVertically) {
+                Text("要收回這句嗎？", color = InkSoft, fontSize = 14.sp)
+                QuietLink("收回", color = AccentDeep, size = 14, onClick = onRetract)
+                QuietLink("留著", size = 14, onClick = onKeep)
+            }
+        } else {
+            Text(
+                "${Format.time(message.createdAt)} · 樹已經收下",
+                Modifier.padding(top = 3.dp, end = 4.dp),
+                color = InkMute,
+                fontSize = 13.sp,
+            )
+        }
     }
 }
 
@@ -479,13 +664,16 @@ private fun Composer(
     onInput: (String) -> Unit,
     answering: String?,
     onDropAnswering: () -> Unit,
-    photo: String?,
+    photo: File?,
+    takingPhoto: Boolean,
     onPickPhoto: () -> Unit,
     onClearPhoto: () -> Unit,
     onSend: () -> Unit,
     focus: FocusRequester,
     nudge: Int,
 ) {
+    // 手機橫著拿、鍵盤開著時只剩窄窄一條：照片、字、按鈕排成一列，才看得到自己在寫什麼
+    val compact = LocalConfiguration.current.screenHeightDp < 480
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     // 「聊聊這個」按下後的微光，1.6 秒後自己退掉
@@ -509,112 +697,149 @@ private fun Composer(
         label = "composerBorder",
     )
     val glow by animateFloatAsState(if (glowing) 1f else 0f, tween(500), label = "glow")
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .shadow((6 * glow).dp, shape, ambientColor = Accent, spotColor = Accent)
-            .background(BgCard, shape)
-            .border(1.dp, border, shape)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-    ) {
-        if (answering != null) {
-            // 正在回應的問題：淡引用，不是待填欄位——沒有底色、沒有邊框、隨手可拿掉
-            Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.padding(top = 3.dp).size(2.dp, 34.dp).background(BorderSoft))
-                HGap(8.dp)
-                Text("正在回應", color = InkFaint, fontSize = 13.sp)
-                HGap(6.dp)
-                Text(
-                    answering,
-                    Modifier.weight(1f),
-                    color = InkSoft,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    fontFamily = FontFamily.Serif,
-                )
-                QuietLink("✕", color = InkFaint, size = 13, onClick = onDropAnswering)
+    BoxWithConstraints {
+        // 小手機開著鍵盤：先替正在寫的字留兩行，題目和照片分剩下的，不然會看不到自己在寫什麼
+        var photoHeight = 96.dp
+        val questionLines = with(LocalDensity.current) {
+            // 系統字體放大時行高是跟著字的大小等比例放大的，直接把行高的 sp 換成 dp 會算得太少
+            val line = 15.sp.toDp() * (22f / 15f)
+            val writing = 17.sp.toDp() * (27f / 17f) * 2
+            // 94dp 是上下留白、按鈕那一列、題目下面的空隙；照片下面還有 10dp
+            val spare = maxHeight - 94.dp - writing
+            val hasPhoto = photo != null && !takingPhoto
+            if (hasPhoto && answering != null && spare < line * 3 + 106.dp) photoHeight = 48.dp
+            ((spare - if (hasPhoto) photoHeight + 10.dp else 0.dp) / line).toInt().coerceAtLeast(1)
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .shadow((6 * glow).dp, shape, ambientColor = Accent, spotColor = Accent)
+                .background(BgCard, shape)
+                .border(1.dp, border, shape)
+                .padding(horizontal = 18.dp, vertical = if (compact) 6.dp else 14.dp),
+        ) {
+            if (answering != null) {
+                // 正在回應的問題：淡引用，不是待填欄位——沒有底色、沒有邊框、隨手可拿掉
+                Row(Modifier.padding(bottom = if (compact) 0.dp else 10.dp), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.padding(top = 3.dp).size(2.dp, if (compact) 18.dp else 34.dp).background(BorderSoft))
+                    HGap(8.dp)
+                    Text("正在回應", color = InkFaint, fontSize = 13.sp)
+                    HGap(6.dp)
+                    Text(
+                        answering,
+                        Modifier.weight(1f),
+                        color = InkSoft,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        fontFamily = FontFamily.Serif,
+                        maxLines = if (compact) 1 else questionLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    QuietLink("✕", color = InkFaint, size = 13, describe = "不回應這一題", onClick = onDropAnswering)
+                }
             }
-        }
-        if (photo != null) {
-            Box(Modifier.padding(bottom = 10.dp)) {
-                PickedPhoto(photo)
-                Text(
-                    "✕",
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(22.dp)
-                        .background(InkSoft, CircleShape)
-                        .clickable(onClick = onClearPhoto)
-                        .padding(top = 1.dp),
-                    color = BgCard,
-                    fontSize = 13.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+            if (takingPhoto) {
+                Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("照片正在過來……", color = InkFaint, fontSize = 13.sp)
+                    QuietLink("✕", color = InkFaint, size = 13, describe = "不等這張照片", onClick = onClearPhoto)
+                }
             }
-        }
-        Box {
-            if (input.isEmpty()) Text("想說什麼都可以，樹在聽……", color = InkMute, fontSize = 17.sp)
-            // 輸入框跟著字長高，上限約 8 行：再高會把上面的訊息擠掉，佔滿螢幕的輸入框本身就是在催人寫滿它
-            BasicTextField(
-                input,
-                onInput,
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp, max = 220.dp)
-                    .focusRequester(focus)
-                    .testTag("composer_input"),
-                textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 27.sp),
-                cursorBrush = SolidColor(Accent),
-                interactionSource = interaction,
-            )
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "📷",
-                Modifier
-                    .alpha(0.7f)
-                    .clip(CircleShape)
-                    .clickable(onClick = onPickPhoto)
-                    .padding(8.dp)
-                    .testTag("photo_button"),
-                fontSize = 21.sp,
-            )
-            HGap(8.dp)
-            Pill("丟給樹", onClick = onSend)
+            if (compact) {
+                Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+                    if (photo != null && !takingPhoto) {
+                        PickedPhoto(photo, maxHeight = 48.dp, onClear = onClearPhoto)
+                        HGap(10.dp)
+                    }
+                    Words(input, onInput, focus, interaction, Modifier.weight(1f))
+                    HGap(8.dp)
+                    ComposerButtons(onPickPhoto, onSend)
+                }
+            } else {
+                if (photo != null && !takingPhoto) {
+                    PickedPhoto(photo, maxHeight = photoHeight, onClear = onClearPhoto)
+                    Gap(10.dp)
+                }
+                // 字最後才分高度：字很長也不能把「丟給樹」擠出畫面
+                Words(input, onInput, focus, interaction, Modifier.weight(1f, fill = false))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                    ComposerButtons(onPickPhoto, onSend)
+                }
+            }
         }
     }
 }
 
-/** 還沒送出的照片預覽。 */
 @Composable
-private fun PickedPhoto(uri: String) {
-    val context = LocalContext.current
-    val image by produceState<ImageBitmap?>(null, uri) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openInputStream(uri.toUri())?.use { it.readBytes() }
-                    ?.let { PhotoPrep.thumbnail(it, 400)?.asImageBitmap() }
-            }.getOrNull()
-        }
-    }
-    image?.let {
-        Image(it, null, Modifier.heightIn(max = 96.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
+private fun Words(
+    input: String,
+    onInput: (String) -> Unit,
+    focus: FocusRequester,
+    interaction: MutableInteractionSource,
+    modifier: Modifier,
+) {
+    Box(modifier) {
+        if (input.isEmpty()) Text("想說什麼都可以，樹在聽……", color = InkMute, fontSize = 17.sp)
+        // 輸入框跟著字長高，上限約 8 行：再高會把上面的訊息擠掉，佔滿螢幕的輸入框本身就是在催人寫滿它
+        BasicTextField(
+            input,
+            onInput,
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp, max = 220.dp)
+                .focusRequester(focus)
+                .testTag("composer_input"),
+            textStyle = TextStyle(color = Ink, fontSize = 17.sp, lineHeight = 27.sp),
+            cursorBrush = SolidColor(Accent),
+            interactionSource = interaction,
+        )
     }
 }
 
-/** 把挑好的照片讀成要存的檔案。原圖照存，縮圖只在送給樹看時才做。 */
-private fun readPhoto(context: Context, uri: Uri): NewPhoto {
-    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("讀不到 $uri")
-    val extension = when (context.contentResolver.getType(uri)) {
-        "image/png" -> ".png"
-        "image/webp" -> ".webp"
-        "image/gif" -> ".gif"
-        "image/heic" -> ".heic"
-        "image/heif" -> ".heif"
-        else -> ".jpg"
+@Composable
+private fun ComposerButtons(onPickPhoto: () -> Unit, onSend: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "📷",
+            Modifier
+                .alpha(0.7f)
+                .clip(CircleShape)
+                .clickable(onClick = onPickPhoto)
+                .semantics { contentDescription = "加一張照片" }
+                .padding(8.dp)
+                .testTag("photo_button"),
+            fontSize = 21.sp,
+        )
+        HGap(8.dp)
+        Pill("丟給樹", onClick = onSend)
     }
-    return NewPhoto(bytes, extension)
+}
+
+/** 還沒送出的照片預覽，右上角可以拿掉。 */
+@Composable
+private fun PickedPhoto(file: File, maxHeight: Dp, onClear: () -> Unit) {
+    val image by produceState<ImageBitmap?>(null, file) {
+        value = PhotoPrep.thumbnail(file, 400)?.asImageBitmap()
+    }
+    Box {
+        image?.let {
+            // 全景照很寬，橫著排時不能把輸入框擠掉
+            Image(it, null, Modifier.sizeIn(maxWidth = maxHeight * 2, maxHeight = maxHeight).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
+        }
+        Text(
+            "✕",
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .size(22.dp)
+                .background(InkSoft, CircleShape)
+                .clickable(onClick = onClear)
+                .semantics { contentDescription = "拿掉照片" }
+                .padding(top = 1.dp),
+            color = BgCard,
+            fontSize = 13.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
 }
 
 /**
@@ -654,6 +879,9 @@ private fun PlantOverlay(day: DayView, done: Boolean, onRetry: () -> Unit, onClo
                     color = Ink,
                     fontSize = 17.sp,
                     lineHeight = 27.sp,
+                    // 說得再長也只露前幾行：全放出來的話，樹和收工的按鈕會被推到畫面外
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Gap(24.dp)

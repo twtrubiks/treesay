@@ -99,12 +99,11 @@ fun MemoryScreen() {
                                     } else {
                                         confirming = null
                                         scope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) { diary.letGo(m.id) }
-                                            } catch (e: TreeSayException) {
-                                                // 已經放下了：一樣從清單拿掉
+                                            // 已經放下的，重讀就不在了；手機沒空間、沒放成的，照樣看得見
+                                            memories = withContext(Dispatchers.IO) {
+                                                runCatching { diary.letGo(m.id) }
+                                                runCatching { diary.memories() }.getOrDefault(list)
                                             }
-                                            memories = memories?.filter { it.id != m.id }
                                         }
                                     }
                                 }

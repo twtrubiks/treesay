@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -46,6 +47,7 @@ fun KeySetupScreen(reason: String?, replacing: Boolean, onSaved: (String) -> Uni
     var checking by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val container = LocalContext.current.container
 
     fun submit() {
         val key = ApiKeys.sanitize(input)
@@ -53,7 +55,7 @@ fun KeySetupScreen(reason: String?, replacing: Boolean, onSaved: (String) -> Uni
         checking = true
         failure = null
         scope.launch {
-            val result = withContext(Dispatchers.IO) { ApiKeyCheck.check(key) }
+            val result = withContext(Dispatchers.IO) { container.checkKey(key) }
             checking = false
             when (result) {
                 KeyCheck.Ok -> onSaved(key)
@@ -126,6 +128,7 @@ fun KeySetupScreen(reason: String?, replacing: Boolean, onSaved: (String) -> Uni
                 fontSize = 16.sp,
                 lineHeight = 24.sp,
                 modifier = Modifier
+                    .comesIntoView()
                     .fillMaxWidth()
                     .background(BgBubbleTree, RoundedCornerShape(16.dp))
                     .padding(horizontal = 18.dp, vertical = 12.dp),

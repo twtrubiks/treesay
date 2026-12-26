@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,7 +68,12 @@ fun SettingsScreen(
                 backupMessage = try {
                     withContext(Dispatchers.IO) { write(context, uri, diary.export()) }
                     "匯出好了。照片不在檔案裡，只記了檔名。"
-                } catch (e: IOException) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: TreeSayException) {
+                    e.message
+                } catch (e: Exception) {
+                    // 位置是別的 App（雲端硬碟、檔案管理）給的，寫不進去時丟什麼例外由它決定
                     "存不進去這個位置，換一個地方試試 🌙"
                 }
             }
@@ -83,9 +89,11 @@ fun SettingsScreen(
                         diary.import(text)
                     }
                     importSummary(result)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: TreeSayException) {
                     e.message
-                } catch (e: IOException) {
+                } catch (e: Exception) {
                     Diary.IMPORT_UNREADABLE
                 }
             }
@@ -170,7 +178,7 @@ fun SettingsScreen(
                     Text("匯入")
                 }
             }
-            backupMessage?.let { Text(it, color = Ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.testTag("backup_message")) }
+            backupMessage?.let { Text(it, color = Ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.comesIntoView(it).testTag("backup_message")) }
         }
 
         // 不寫「只有你和樹知道」——內容仍會送到 Anthropic 生成，只能說沒有別人看得到

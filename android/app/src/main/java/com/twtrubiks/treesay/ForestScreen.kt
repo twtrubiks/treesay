@@ -20,10 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,15 +45,15 @@ private val WEEKDAY_NAMES = listOf("日", "一", "二", "三", "四", "五", "�
 
 /**
  * 森林：一個月的樹。種下的樹依情緒上色；留了話但沒種下的日子只是土壤被翻動過的痕跡，
- * 刻意跟空白日只差一點——它是回去看看的入口，不是月曆上的一筆待辦。
+ * 刻意跟空白日只差一點——它是回去看看的入口，不是月曆上的一筆待辦。[shown] 是使用者翻到的月份，沒翻過就是這個月。
  */
 @Composable
-fun ForestScreen(onOpenDay: (LocalDate) -> Unit) {
+fun ForestScreen(shown: YearMonth?, onShow: (YearMonth) -> Unit, onOpenDay: (LocalDate) -> Unit, onOpenToday: () -> Unit) {
     val diary = LocalContext.current.container.diary
-    val thisMonth = YearMonth.from(TreeDay.effectiveDate(LocalDateTime.now()))
-    var monthText by rememberSaveable { mutableStateOf(thisMonth.toString()) }
-    val month = YearMonth.parse(monthText)
-    val days by produceState<Result<List<ForestDay>>?>(null, monthText) {
+    val today = TreeDay.effectiveDate(LocalDateTime.now())
+    val thisMonth = YearMonth.from(today)
+    val month = shown ?: thisMonth
+    val days by produceState<Result<List<ForestDay>>?>(null, month) {
         value = withContext(Dispatchers.IO) { runCatching { diary.month(month) } }
     }
     val loaded = days?.getOrNull().orEmpty()
@@ -70,10 +67,10 @@ fun ForestScreen(onOpenDay: (LocalDate) -> Unit) {
             .padding(horizontal = 16.dp, vertical = 20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            QuietLink("‹", size = 26) { monthText = month.minusMonths(1).toString() }
+            QuietLink("‹", size = 26) { onShow(month.minusMonths(1)) }
             PageTitle("${MONTH_NAMES[month.monthValue - 1]}月的森林", Modifier.padding(horizontal = 4.dp))
             Box(Modifier.alpha(if (month < thisMonth) 1f else 0f)) {
-                QuietLink("›", size = 26) { if (month < thisMonth) monthText = month.plusMonths(1).toString() }
+                QuietLink("›", size = 26) { if (month < thisMonth) onShow(month.plusMonths(1)) }
             }
         }
         Text(
@@ -117,7 +114,12 @@ fun ForestScreen(onOpenDay: (LocalDate) -> Unit) {
                 for (i in 0 until 7) {
                     val date = week.getOrNull(i)
                     Box(Modifier.weight(1f)) {
-                        if (date != null) DayCell(date, byDate[date], onOpenDay)
+                        if (date != null) {
+                            val day = byDate[date]
+                            // 今天還沒種：回首頁。詳情頁不能接著說，從那裡種的話，首頁打到一半的字也跟不上
+                            val open = if (date == today && day?.status != DayStatus.PLANTED) onOpenToday else ({ onOpenDay(date) })
+                            DayCell(date, day, open)
+                        }
                     }
                 }
             }
@@ -136,7 +138,7 @@ fun ForestScreen(onOpenDay: (LocalDate) -> Unit) {
 }
 
 @Composable
-private fun DayCell(date: LocalDate, day: ForestDay?, onOpenDay: (LocalDate) -> Unit) {
+private fun DayCell(date: LocalDate, day: ForestDay?, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     val planted = day?.status == DayStatus.PLANTED
     Column(
@@ -146,7 +148,7 @@ private fun DayCell(date: LocalDate, day: ForestDay?, onOpenDay: (LocalDate) -> 
             .clip(shape)
             .background(BgCard, shape)
             .border(1.dp, if (day != null) Border else BorderSoft, shape)
-            .then(if (day != null) Modifier.clickable { onOpenDay(date) } else Modifier)
+            .then(if (day != null) Modifier.clickable(onClick = onOpen) else Modifier)
             .testTag("day_$date")
             .padding(5.dp),
     ) {

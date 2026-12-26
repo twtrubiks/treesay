@@ -39,6 +39,7 @@ import java.time.LocalDate
 @Composable
 fun DayDetailScreen(
     date: LocalDate,
+    backLabel: String,
     onBack: () -> Unit,
     pendingPlant: LocalDate?,
     onPendingPlantTaken: () -> Unit,
@@ -55,18 +56,22 @@ fun DayDetailScreen(
     var showMessages by rememberSaveable { mutableStateOf(false) }
 
     suspend fun reload() {
-        val loaded = withContext(Dispatchers.IO) { container.diary.day(date) }
-        day = loaded
-        notFound = loaded == null
-        planting = loaded?.status == DayStatus.PLANTING
+        try {
+            val loaded = withContext(Dispatchers.IO) { container.diary.day(date) }
+            day = loaded
+            notFound = loaded == null
+        } catch (e: TreeSayException) {
+            error = e.message
+        }
     }
 
     suspend fun follow(id: java.util.UUID) {
         planting = true
         val failure = PlantWorker.await(context, id)
         reload()
+        planting = false
+        PlantWorker.takeFailure(date)
         if (failure != null) {
-            planting = false
             if (failure.kind == TreeSayException.Kind.KEY_MISSING || failure.kind == TreeSayException.Kind.KEY_INVALID) {
                 needKeyToPlant(failure.message.orEmpty(), date)
             } else {
@@ -88,13 +93,19 @@ fun DayDetailScreen(
     }
 
     LaunchedEffect(date) {
+        // 正在種的那份工作要先問、再讀日記，理由同首頁
+        val work = PlantWorker.running(context, date)
+        planting = work != null
         reload()
-        if (day?.status == DayStatus.PLANTING) PlantWorker.running(context, date)?.let { follow(it) }
+        if (work != null) follow(work) else PlantWorker.takeFailure(date)?.let { error = it.message }
     }
-    LaunchedEffect(pendingPlant, day) {
+    LaunchedEffect(pendingPlant, day, notFound) {
         if (pendingPlant == date && day != null) {
             onPendingPlantTaken()
             plant()
+        } else if (pendingPlant == date && notFound) {
+            // 那天什麼話都沒留下，沒有樹可以種。不放開的話，一回首頁又會被帶來這裡，哪裡都去不了
+            onPendingPlantTaken()
         }
     }
 
@@ -106,7 +117,7 @@ fun DayDetailScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            QuietLink("← 回森林", color = Accent, size = 16, onClick = onBack)
+            QuietLink(backLabel, color = Accent, size = 16, onClick = onBack)
             val d = day
             if (notFound) {
                 Text("這一天還是安靜的土壤。", Modifier.padding(vertical = 40.dp), color = InkMute, fontSize = 17.sp)
