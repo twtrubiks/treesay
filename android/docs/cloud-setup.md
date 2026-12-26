@@ -4,7 +4,7 @@ Android 版全程在 [Claude Code 雲端 session](https://claude.ai/code) 開發
 看畫面這一步交給 GitHub Actions 的模擬器錄影（`.github/workflows/android-record.yml`）。
 
 **已經有其他 Android 專案用的雲端環境，可以直接沿用**：`android/scripts/cloud-setup.sh` 裝的 SDK
-（`platform-tools`、`platforms;android-37.0`、`build-tools;36.0.0`）和網路設定都一樣，開 session 時選那個環境、再選這個 repo 就好。
+（`platform-tools`、`platforms;android-37.1`、`build-tools;36.0.0`）和網路設定都一樣，開 session 時選那個環境、再選這個 repo 就好。
 沒有的話，照下面三個步驟設定一次。
 
 ## 1. 連 GitHub

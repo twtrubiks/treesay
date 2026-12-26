@@ -8,7 +8,9 @@ plugins {
 
 android {
     namespace = "com.twtrubiks.treesay"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.twtrubiks.treesay"
