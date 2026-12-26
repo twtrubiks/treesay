@@ -275,9 +275,9 @@ class DiaryTest {
     @Test
     fun usageGroupedByMonthNewestFirst() {
         t.now = taipei(2026, 6, 30, 23)
-        t.diary.recordUsage(AiUsage(Purpose.PLANT, "claude-opus-5-5", 1_000, 1_000))
+        t.diary.recordUsage(AiUsage(Purpose.PLANT, "claude-opus-5-6", 1_000, 1_000))
         t.now = taipei(2026, 7, 2)
-        t.diary.recordUsage(AiUsage(Purpose.PLANT, "claude-opus-5-5", 1_000, 1_000))
+        t.diary.recordUsage(AiUsage(Purpose.PLANT, "claude-opus-5-6", 1_000, 1_000))
         t.diary.recordUsage(AiUsage(Purpose.WEEKLY, "claude-haiku-5-5", 1_000, 1_000))
         t.diary.recordUsage(AiUsage(Purpose.PLANT, "claude-opus-9", 1_000, 1_000))
 

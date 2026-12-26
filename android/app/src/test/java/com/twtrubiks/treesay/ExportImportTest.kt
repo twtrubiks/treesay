@@ -114,6 +114,23 @@ class ExportImportTest {
         assertEquals(DayStatus.PLANTED, target.diary.day(LocalDate.of(2026, 7, 23))!!.status)
     }
 
+    /** 新手機先丟了一句「試試看」又收回，再把舊的匯進來：那天什麼都沒留，不能算「已經有的一天」而被跳過。 */
+    @Test
+    fun dayLeftEmptyByRetractingDoesNotBlockTheImport() {
+        target.now = taipei(2026, 7, 24, 9)
+        target.diary.retract(target.send("試試看").id)
+        val result = target.diary.import(
+            """{"days":[{"date":"2026-07-24","status":"collecting","question":"電腦上問的題目",
+               "messages":[{"content":"電腦上寫的","created_at":"2026-07-24T08:00:00+08:00"}]}]}""",
+        )
+        assertEquals(1, result.daysAdded)
+        assertEquals(0, result.daysSkipped)
+        val day = target.diary.day(LocalDate.of(2026, 7, 24))!!
+        assertEquals(listOf("電腦上寫的"), day.messages.map { it.content })
+        assertEquals("電腦上問的題目", day.question)
+        assertEquals("收回的那句，墓碑要留著", 1, target.rows("messages", "deleted_at IS NOT NULL").size)
+    }
+
     @Test
     fun importedQuestionIsKeptNotRecomputed() {
         val result = target.diary.import(
@@ -242,5 +259,36 @@ class ExportImportTest {
         assertEquals(TAIPEI, day.messages.single().createdAt.offset)
         assertNotNull(day.plantedAt)
         assertFalse(target.diary.memories().isEmpty())
+    }
+
+    /** 放下之後又把以前的匯出檔匯回來：放下的不會復活，其他的照樣進來。換一支手機（沒有墓碑）才整份都進。 */
+    @Test
+    fun importingAnOldExportDoesNotBringBackMemoriesLetGo() {
+        source.plantedDay(LocalDate.of(2026, 7, 23), "一天", reply = plantReply(memory = listOf("跟家人吵架了", "在準備搬家")))
+        val old = source.diary.export()
+        source.diary.letGo(source.diary.memories().single { it.content == "跟家人吵架了" }.id)
+
+        val again = source.diary.import(old)
+        assertEquals(listOf("在準備搬家"), source.diary.memories().map { it.content })
+        assertEquals(0, again.memoriesAdded)
+        assertEquals(2, again.memoriesSkipped)
+
+        assertEquals(2, target.diary.import(old).memoriesAdded)
+        // 從那支手機匯出、再匯回來，認得出是同一條
+        source.diary.import(target.diary.export())
+        assertEquals(listOf("在準備搬家"), source.diary.memories().map { it.content })
+    }
+
+    /** 網頁版的記憶用流水號，刪掉之後號碼可能再發給新的一條：同一條才算放下過，同號的另一條要進得來。 */
+    @Test
+    fun memoriesFromTheWebAreToldApartByNumberAndTime() {
+        fun web(content: String, createdAt: String) =
+            """{"days": [], "weekly_reports": [], "memories": [{"id": 1, "content": "$content", "source_date": "2026-07-20", "created_at": "$createdAt"}]}"""
+        val old = web("跟家人吵架了", "2026-07-20T22:00:00.123456")
+        assertEquals(1, target.diary.import(old).memoriesAdded)
+        target.diary.letGo(target.diary.memories().single().id)
+        assertEquals(0, target.diary.import(old).memoriesAdded)
+        assertEquals(1, target.diary.import(web("在準備搬家", "2026-07-21T22:00:00.5")).memoriesAdded)
+        assertEquals(listOf("在準備搬家"), target.diary.memories().map { it.content })
     }
 }

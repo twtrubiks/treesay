@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -24,13 +26,15 @@ object PhotoPrep {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val orientation = orientation(bytes)
+        val orientation = orientation { ExifInterface(ByteArrayInputStream(bytes)) }
         val mediaType = Photos.sniffMediaType(bytes)
         if (mediaType != null && Photos.scaleFor(bounds.outWidth, bounds.outHeight) == 1.0 && upright(orientation)) {
             return if (BitmapFactory.decodeByteArray(bytes, 0, bytes.size) != null) AiImage(bytes, mediaType) else null
         }
         val (width, height) = Photos.targetSize(bounds.outWidth, bounds.outHeight)
-        val bitmap = decodeScaled(bytes, bounds.outWidth, bounds.outHeight, width, height) ?: return null
+        val bitmap = decodeScaled(bounds.outWidth, bounds.outHeight, width, height) {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it)
+        } ?: return null
         val upright = rotate(bitmap, orientation)
         val out = ByteArrayOutputStream()
         return if (upright.hasAlpha()) {
@@ -43,29 +47,32 @@ object PhotoPrep {
     }
 
     /** 畫面上顯示用的小圖：長邊不超過 [maxEdge] px，方向轉正。解不開回 null。 */
-    fun thumbnail(file: File, maxEdge: Int): Bitmap? = try {
-        thumbnail(file.readBytes(), maxEdge)
-    } catch (e: java.io.IOException) {
-        null
-    }
-
-    fun thumbnail(bytes: ByteArray, maxEdge: Int): Bitmap? {
+    suspend fun thumbnail(file: File, maxEdge: Int): Bitmap? = withContext(thumbnails) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
         val scale = minOf(1.0, maxEdge.toDouble() / max(bounds.outWidth, bounds.outHeight))
         val width = max(1, (bounds.outWidth * scale).toInt())
         val height = max(1, (bounds.outHeight * scale).toInt())
-        val bitmap = decodeScaled(bytes, bounds.outWidth, bounds.outHeight, width, height) ?: return null
-        return rotate(bitmap, orientation(bytes))
+        // 直接從檔案邊讀邊縮：一天貼了十幾張手機原圖，整張讀進來會把記憶體撐爆，每次打開首頁都閃退
+        decodeScaled(bounds.outWidth, bounds.outHeight, width, height) { BitmapFactory.decodeFile(file.path, it) }
+            ?.let { rotate(it, orientation { ExifInterface(file.path) }) }
     }
 
+    /** 同一頁的小圖一起要，一次只解兩張，記憶體不會一口氣衝上去。 */
+    private val thumbnails = Dispatchers.IO.limitedParallelism(2)
+
     /** 先用 inSampleSize 粗縮（省記憶體），再精確縮到目標尺寸。 */
-    private fun decodeScaled(bytes: ByteArray, srcWidth: Int, srcHeight: Int, width: Int, height: Int): Bitmap? {
+    private fun decodeScaled(
+        srcWidth: Int,
+        srcHeight: Int,
+        width: Int,
+        height: Int,
+        decode: (BitmapFactory.Options) -> Bitmap?,
+    ): Bitmap? {
         var sample = 1
         while (srcWidth / (sample * 2) >= width && srcHeight / (sample * 2) >= height) sample *= 2
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return null
+        val decoded = decode(BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         return if (decoded.width == width && decoded.height == height) decoded else decoded.scale(width, height)
     }
 
@@ -73,8 +80,8 @@ object PhotoPrep {
     private fun upright(orientation: Int) =
         orientation == ExifInterface.ORIENTATION_NORMAL || orientation == ExifInterface.ORIENTATION_UNDEFINED
 
-    private fun orientation(bytes: ByteArray): Int = try {
-        ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    private fun orientation(exif: () -> ExifInterface): Int = try {
+        exif().getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
     } catch (e: Exception) {
         ExifInterface.ORIENTATION_NORMAL
     }

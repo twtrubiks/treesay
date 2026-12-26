@@ -5,7 +5,7 @@ import java.time.OffsetDateTime
 import java.time.YearMonth
 
 /** 給使用者看的拒絕或失敗，[message] 直接顯示。[kind] 讓畫面決定要不要帶人去輸入 key。 */
-class TreeSayException(message: String, val kind: Kind = Kind.REFUSED) : Exception(message) {
+class TreeSayException(message: String, val kind: Kind = Kind.REFUSED, cause: Throwable? = null) : Exception(message, cause) {
     enum class Kind { REFUSED, NOT_FOUND, KEY_MISSING, KEY_INVALID, ASLEEP }
 }
 

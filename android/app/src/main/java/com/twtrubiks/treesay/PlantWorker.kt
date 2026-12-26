@@ -12,10 +12,12 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 種樹交給 WorkManager：按下去之後切走 App、關掉螢幕，樹一樣會種完。
- * 被系統停掉時 [Diary.plant] 會把鎖解開；整個行程被殺掉的話，鎖 5 分鐘後逾期，回來可以再按一次。
+ * 被系統停掉時 [Diary.plant] 會把鎖解開；整個行程被殺掉的話，下次啟動時 [Diary.releaseInterruptedPlanting] 放開，
+ * WorkManager 再把沒跑完的這份重跑一次。
  */
 class PlantWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -24,6 +26,7 @@ class PlantWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             applicationContext.container.diary.plant(date)
             Result.success()
         } catch (e: TreeSayException) {
+            untold[date] = e
             Result.failure(workDataOf(KEY_MESSAGE to e.message, KEY_KIND to e.kind.name))
         }
     }
@@ -33,10 +36,17 @@ class PlantWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         private const val KEY_MESSAGE = "message"
         private const val KEY_KIND = "kind"
 
+        /** 沒種成、還沒讓使用者知道的那幾天。等的時候切去別頁，回來時要說得出為什麼沒有樹。 */
+        private val untold = ConcurrentHashMap<LocalDate, TreeSayException>()
+
+        /** [date] 上次為什麼沒種成；說過一次就忘掉。 */
+        fun takeFailure(date: LocalDate): TreeSayException? = untold.remove(date)
+
         private fun name(date: LocalDate) = "plant-$date"
 
         /** 開始種 [date] 那天的樹，回傳那份工作的 id。那天已經有一份在跑的話，不另開一份，回傳原本那份。 */
         suspend fun start(context: Context, date: LocalDate): UUID {
+            untold.remove(date)
             val manager = WorkManager.getInstance(context)
             val request = OneTimeWorkRequestBuilder<PlantWorker>()
                 .setInputData(workDataOf(KEY_DATE to date.toString()))
@@ -45,7 +55,7 @@ class PlantWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             return running(context, date) ?: request.id
         }
 
-        /** [date] 那天正在種的那份工作；沒有就是 null（例如上次種到一半，整個 App 被系統關掉）。 */
+        /** [date] 那天正在種（或排著等重跑）的那份工作；沒有就是 null。 */
         suspend fun running(context: Context, date: LocalDate): UUID? =
             WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(name(date)).first()
                 .firstOrNull { !it.state.isFinished }?.id

@@ -18,6 +18,9 @@ object Weekly {
 
     fun isWeekStart(date: LocalDate): Boolean = date.dayOfWeek == DayOfWeek.MONDAY
 
+    /** [date] 所在那一週的週一。 */
+    fun startOf(date: LocalDate): LocalDate = date.minusDays((date.dayOfWeek.value - 1).toLong())
+
     fun dates(weekStart: LocalDate): ClosedRange<LocalDate> = weekStart..weekStart.plusDays(6)
 
     /**

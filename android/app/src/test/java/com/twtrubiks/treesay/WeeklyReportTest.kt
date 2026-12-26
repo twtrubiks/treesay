@@ -85,6 +85,49 @@ class WeeklyReportTest {
         assertTrue(t.ai.calls.isEmpty())
     }
 
+    /** 週一先看了上週的週報，才想起週日還沒種：補種之後，那天要在週報裡。 */
+    @Test
+    fun backfilledSundayJoinsTheReport() {
+        t.plantedDay(lastWeek, "週一")
+        val sunday = LocalDate.of(2026, 7, 19)
+        t.now = taipei(2026, 7, 19, 21)
+        t.send("週日說的話")
+        t.now = taipei(2026, 7, 20, 9)
+        t.ai.reply = { weeklyReply() }
+        t.report(lastWeek)
+
+        t.ai.reply = { plantReply(diary = "週日的日記") }
+        t.plant(sunday)
+        t.ai.reply = { weeklyReply() }
+        t.report(lastWeek)
+        assertTrue(t.ai.lastPrompt.contains("週日的日記"))
+
+        val calls = t.ai.calls.size
+        t.report(lastWeek)
+        assertEquals("補種之後只重新整理一次，再打開就是快取", calls, t.ai.calls.size)
+    }
+
+    /** 週日那棵樹還在長，就切去看上週的週報：這一份沒有週日，看得到，但不能永久存下來。 */
+    @Test
+    fun reportOvertakenByABackfillIsNotCached() {
+        t.plantedDay(lastWeek, "週一")
+        t.now = taipei(2026, 7, 19, 21)
+        t.send("週日說的話")
+        t.now = taipei(2026, 7, 20, 9)
+        t.ai.reply = { call ->
+            if (call.purpose == Purpose.WEEKLY) {
+                t.ai.reply = { plantReply(diary = "週日的日記") }
+                t.plant(LocalDate.of(2026, 7, 19))
+            }
+            weeklyReply()
+        }
+        assertTrue(t.report(lastWeek) is WeeklyResult.Ready)
+
+        t.ai.reply = { weeklyReply() }
+        t.report(lastWeek)
+        assertTrue(t.ai.lastPrompt.contains("週日的日記"))
+    }
+
     @Test
     fun weekStartMustBeMonday() {
         assertRefused("週報從週一開始") { t.report(LocalDate.of(2026, 7, 14)) }
@@ -113,6 +156,18 @@ class WeeklyReportTest {
         assertEquals(listOf("正在搬家，打包中", "養了一隻貓"), memories.map { it.content })
         assertEquals(t.today, memories.first().sourceDate)
         assertEquals(2, t.rows("memories", "deleted_at IS NOT NULL AND content = ''").size)
+    }
+
+    /** 整理到一半，使用者放下了其中一條：合併後的句子還帶著那件事，不能套用。 */
+    @Test
+    fun memoryLetGoDuringCurationStaysGone() {
+        t.plantedDay(lastWeek, "搬家", reply = plantReply(memory = listOf("在準備搬家", "跟室友吵架了")))
+        t.ai.reply = {
+            t.diary.letGo(t.diary.memories().first { it.content == "跟室友吵架了" }.id)
+            weeklyReply(memories = listOf("跟室友吵架，正在準備搬家"))
+        }
+        assertTrue(t.report(lastWeek) is WeeklyResult.Ready)
+        assertEquals(listOf("在準備搬家"), t.diary.memories().map { it.content })
     }
 
     /** AI 回空清單視為可疑：樹不該在一次週報裡忘掉所有事。 */

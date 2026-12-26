@@ -144,6 +144,19 @@ class PlantFlowTest {
 
     // ---------- 補種 ----------
 
+    /** 種到一半整個 App 被系統關掉，隔天才回來：那天不能永遠卡在「正在生長」，要跟忘了種一樣補得回來。 */
+    @Test
+    fun plantingCutOffByTheSystemIsReleasedNextTime() {
+        t.send("昨天的話")
+        t.sql.execute("UPDATE days SET status = 'planting', planting_started_at = '2026-07-24T23:00:00+08:00'")
+        val cutOff = t.today
+        t.now = taipei(2026, 7, 25, 9)
+        t.diary.releaseInterruptedPlanting()
+        assertEquals(cutOff, t.diary.today().backfillCandidate)
+        assertTrue(t.diary.day(cutOff)!!.canPlant)
+        assertEquals(DayStatus.PLANTED, t.plant(cutOff).status)
+    }
+
     @Test
     fun yesterdayCanBePlantedAndPromptKnowsItIsLate() {
         t.send("昨天說的")

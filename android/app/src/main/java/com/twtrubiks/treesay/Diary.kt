@@ -217,6 +217,8 @@ class Diary(
                     stamp(clock()),
                     dayId,
                 )
+                // 週一看過上週的週報，才回頭補種週日：那份週報裡沒有這一天，放掉它，下次打開重新整理
+                sql.execute("DELETE FROM weekly_reports WHERE week_start = ?", Weekly.startOf(date).toString())
                 // 順手記下值得長期記住的事（搭種樹的便車，不另外呼叫 AI）。記憶欄位壞掉就當沒有
                 val existing = memories.toSet()
                 for (text in AiOutput.normalizeMemories(data["memory"].plain(), PLANT_MEMORY_LIMIT)) {
@@ -224,10 +226,19 @@ class Diary(
                 }
             }
         } catch (e: Throwable) {
-            sql.execute("UPDATE days SET status = 'collecting', planting_started_at = NULL WHERE id = ?", dayId)
+            // 手機沒空間時連解鎖都可能寫不進去：要說的還是原本那個原因
+            runCatching { sql.execute("UPDATE days SET status = 'collecting', planting_started_at = NULL WHERE id = ?", dayId) }
             throw if (e is AiError) aiFailure(e) else e
         }
         return requireNotNull(day(date))
+    }
+
+    /**
+     * 放開上次種到一半、整個 App 就被系統關掉的那天。只在 App 剛啟動時叫一次：樹只在這個行程裡種，
+     * 行程剛開始就還鎖著的，一定沒有人在種。不放開的話，今天寫不了字，過了凌晨 4:00 更是永遠補不了種。
+     */
+    fun releaseInterruptedPlanting() {
+        sql.execute("UPDATE days SET status = 'collecting', planting_started_at = NULL WHERE status = 'planting'")
     }
 
     private fun loadPhoto(path: String): AiImage? = try {
@@ -272,8 +283,9 @@ class Diary(
         val diaries = plantedDiaries(week.start, week.endInclusive.plusDays(1))
         if (diaries.isEmpty()) return WeeklyResult.Empty
 
-        val memories = sql.query("SELECT content FROM memories WHERE deleted_at IS NULL ORDER BY rowid")
-            .map { it.string("content") }
+        val remembered = sql.query("SELECT id, content FROM memories WHERE deleted_at IS NULL ORDER BY rowid")
+            .map { it.string("id") to it.string("content") }
+        val memories = remembered.map { it.second }
         val data = try {
             ai.ask(
                 Prompts.weeklyPrompt(diaries, memories),
@@ -294,8 +306,14 @@ class Diary(
         return sql.transaction {
             // 兩邊同時生成同一週（例如連點）時，先寫進去的贏，後來的拿快取
             cachedReport(weekStart)?.let { return@transaction it }
-            // AI 只拿得到現有清單，使用者放下的事不會復活。整理完是空的視為可疑，不套用
-            if (memories.isNotEmpty()) {
+            // 整理的這段時間那一週又補種了一天：這份給人看，但不存，下次打開把那天也整理進去
+            if (plantedDiaries(week.start, week.endInclusive.plusDays(1)) != diaries) {
+                return@transaction WeeklyResult.Ready(report, generatedAt)
+            }
+            // AI 只拿得到現有清單，使用者放下的事不會復活。整理途中才放下的也一樣：合併後的句子可能還帶著
+            // 那件事，這次就不套用，留給下一份週報。整理完是空的視為可疑，不套用
+            val stillThere = sql.query("SELECT id FROM memories WHERE deleted_at IS NULL").map { it.string("id") }.toSet()
+            if (memories.isNotEmpty() && remembered.all { (id, _) -> id in stillThere }) {
                 val curation = Weekly.curateMemories(memories, data["memories"].plain())
                 for (text in curation.added) addMemory(text, today(generatedAt), generatedAt)
                 for (text in curation.removed) {
@@ -428,9 +446,14 @@ class Diary(
         val backup = sql.backup(".bak-" + clock().format(BACKUP_STAMP))
         val time = clock()
         return sql.transaction {
+            // 話全收回、什麼都沒留下的那天不算「已經有的一天」：借它的位置把匯入的放進來
+            val emptied = sql.query("SELECT id, date FROM days WHERE status = 'collecting' AND NOT $HAS_LIVE_MESSAGES")
+                .associate { it.string("date") to it.string("id") }
             val dates = sql.query("SELECT date FROM days").map { it.string("date") }.toMutableSet()
+            dates -= emptied.keys
             val weeks = sql.query("SELECT week_start FROM weekly_reports").map { it.string("week_start") }.toMutableSet()
             val contents = liveMemoryContents().toMutableSet()
+            val memoryIds = sql.query("SELECT id FROM memories").map { it.string("id") }.toMutableSet()
             var daysAdded = 0
             var reportsAdded = 0
             var memoriesAdded = 0
@@ -440,9 +463,9 @@ class Diary(
                 if (!dates.add(d.date.toString())) continue
                 // 匯出當下卡在 planting 的那天，進來當作還在收集；種好了才算種好
                 val planted = d.status == "planted" && !d.diary.isNullOrEmpty() && !d.treeReply.isNullOrEmpty()
-                val dayId = newId()
+                val dayId = emptied[d.date.toString()] ?: newId()
                 sql.execute(
-                    "INSERT INTO days (id, date, status, question, diary_text, emotion, tree_reply, keywords_json, planted_at) " +
+                    "INSERT OR REPLACE INTO days (id, date, status, question, diary_text, emotion, tree_reply, keywords_json, planted_at) " +
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     dayId,
                     d.date.toString(),
@@ -475,8 +498,9 @@ class Diary(
                 reportsAdded++
             }
             for (m in payload.memories) {
-                if (!contents.add(m.content)) continue
-                addMemory(m.content, m.sourceDate, m.createdAt ?: time)
+                // 同一條（包括放下之後只剩墓碑的）不再進來：刪了就是刪了，匯入舊檔也不會復活
+                if ((m.id != null && !memoryIds.add(m.id)) || !contents.add(m.content)) continue
+                addMemory(m.content, m.sourceDate, m.createdAt ?: time, m.id ?: newId())
                 memoriesAdded++
             }
             ImportResult(
@@ -576,17 +600,23 @@ class Diary(
     private fun liveMemoryContents(): List<String> =
         sql.query("SELECT content FROM memories WHERE deleted_at IS NULL ORDER BY rowid").map { it.string("content") }
 
-    private fun addMemory(content: String, sourceDate: LocalDate, createdAt: OffsetDateTime) {
+    private fun addMemory(content: String, sourceDate: LocalDate, createdAt: OffsetDateTime, id: String = newId()) {
         sql.execute(
             "INSERT INTO memories (id, content, source_date, created_at) VALUES (?, ?, ?, ?)",
-            newId(), content, sourceDate.toString(), stamp(createdAt),
+            id, content, sourceDate.toString(), stamp(createdAt),
         )
     }
 
     private fun savePhoto(date: LocalDate, photo: NewPhoto): String {
         val dir = File(photosDir, date.toString()).apply { mkdirs() }
         val name = UUID.randomUUID().toString().replace("-", "") + photo.extension
-        File(dir, name).writeBytes(photo.bytes)
+        val file = File(dir, name)
+        try {
+            file.writeBytes(photo.bytes)
+        } catch (e: IOException) {
+            file.delete()
+            throw TreeSayException(NO_SPACE, TreeSayException.Kind.ASLEEP, e)
+        }
         return "$date/$name"
     }
 
@@ -603,6 +633,10 @@ class Diary(
         const val KEY_MISSING = "樹還沒連上森林 🌱 給樹一把 Claude API key，它就能幫你把這一天收好"
         const val KEY_INVALID = "樹在等你開門 🌿 這把 API key 打不開門，換一把再試試"
         const val UNREACHABLE = "連不上森林，等網路順一點再試一次 🌙"
+        const val OUT_OF_CREDIT = "樹的養分用完了 🍂 到 Claude Console 補一點額度，或把花費上限調高，樹就會醒來"
+        const val MODEL_UNAVAILABLE = "這把 key 的帳號還用不了這個模型 🌿 到「設定」換一個模型，再試一次"
+        const val NO_SPACE = "手機快沒空間了，樹收不下 🍂 清出一點位置，再試一次"
+        const val DAMAGED = "日記本打不開了 🍂 壞掉的那一份還留在手機裡，先別移除 App。有匯出過的話，可以從「設定」匯入回來"
         const val IMPORT_UNREADABLE = "這份檔案樹讀不懂 🍂 請確認是樹說匯出的 JSON。"
 
         /** 種一次樹最多記下幾件事、注入 prompt 的記憶條數上限、最多留幾個關鍵詞，同網頁版 main.py。 */
@@ -618,7 +652,8 @@ class Diary(
             "EXISTS (SELECT 1 FROM messages m WHERE m.day_id = days.id AND m.deleted_at IS NULL)"
 
         /** 只新增不刪除：某張表即使不再使用，裡面仍是使用者寫下的東西，不該被一次升級默默清掉。 */
-        private val SCHEMA = listOf(
+        /** 全部的表。[AndroidSql] 換一本空的日記本時也要用。 */
+        val SCHEMA = listOf(
             """CREATE TABLE IF NOT EXISTS days (
                 id TEXT PRIMARY KEY,
                 date TEXT NOT NULL UNIQUE,
@@ -664,10 +699,12 @@ class Diary(
             )""",
         )
 
-        /** 把 AI 失敗轉成使用者能行動的話：key 的問題要講清楚該修什麼，其餘維持療癒文案。 */
+        /** 把 AI 失敗轉成使用者能行動的話：key、額度、模型的問題要講清楚該修什麼，其餘維持療癒文案。 */
         fun aiFailure(e: AiError): TreeSayException = when (e) {
             is AiKeyMissing -> TreeSayException(KEY_MISSING, TreeSayException.Kind.KEY_MISSING)
             is AiKeyInvalid -> TreeSayException(KEY_INVALID, TreeSayException.Kind.KEY_INVALID)
+            is AiOutOfCredit -> TreeSayException(OUT_OF_CREDIT, TreeSayException.Kind.ASLEEP)
+            is AiModelUnavailable -> TreeSayException(MODEL_UNAVAILABLE, TreeSayException.Kind.ASLEEP)
             is AiUnreachable -> TreeSayException(UNREACHABLE, TreeSayException.Kind.ASLEEP)
             else -> TreeSayException(TREE_ASLEEP, TreeSayException.Kind.ASLEEP)
         }
@@ -714,7 +751,7 @@ private class ImportPayload(
 
     class ImportReport(val weekStart: LocalDate, val report: ObjectNode, val createdAt: OffsetDateTime?)
 
-    class ImportMemory(val content: String, val sourceDate: LocalDate, val createdAt: OffsetDateTime?)
+    class ImportMemory(val id: String?, val content: String, val sourceDate: LocalDate, val createdAt: OffsetDateTime?)
 
     companion object {
         /** 讀不懂就丟例外。[offset] 給網頁版匯出的時間用：它沒帶時差，當成這支手機現在的時差。 */
@@ -738,6 +775,17 @@ private class ImportPayload(
                 if (value == null || value.isNull) return null
                 require(value.isTextual)
                 return value.asText()
+            }
+
+            /** 手機的 id 全世界不重複；網頁版的是流水號，刪掉後會再發給別條，要連建立的時間一起認。 */
+            fun memoryId(node: JsonNode): String? {
+                val id = node["id"] ?: return null
+                val createdAt = optional(node, "created_at")
+                return when {
+                    id.isTextual -> id.asText()
+                    id.isNumber && createdAt != null -> UUID.nameUUIDFromBytes("$id $createdAt".toByteArray()).toString()
+                    else -> null
+                }
             }
 
             fun time(text: String): OffsetDateTime = try {
@@ -774,7 +822,12 @@ private class ImportPayload(
             }
             val memories = list(root, "memories").map { m ->
                 require(m.isObject)
-                ImportMemory(required(m, "content"), LocalDate.parse(required(m, "source_date")), optional(m, "created_at")?.let(::time))
+                ImportMemory(
+                    id = memoryId(m),
+                    content = required(m, "content"),
+                    sourceDate = LocalDate.parse(required(m, "source_date")),
+                    createdAt = optional(m, "created_at")?.let(::time),
+                )
             }
             return ImportPayload(days, reports, memories)
         }
