@@ -42,13 +42,24 @@ Kotlin + Jetpack Compose 原生 App，在 claude.ai/code 雲端 session 開發�
 - **「設定」是工具，入口是首頁右上角的小字**，不進底部的主導覽（首頁、森林、週報、記憶）。
   裡面有 API key、模型與 effort、AI 費用、畫面動態（開／關／跟系統）、匯出與匯入
 - **種樹、週報的模型與 effort 在「設定」裡選**（`AiProfiles`，規則照搬網頁版 `ai.resolve_profile`）。
-  只給選網頁版 `ai.PRICES` 上的模型，effort 不開 max；改了網頁版的預設或價目表，這裡要一起改
+  每個等級只給選一個型號，effort 不開 max。預設型號跟網頁版的 `ai.DEFAULT_PROFILES` 一樣，換的時候兩邊一起換。
+  **換型號時把舊的那個加進 `AiProfiles.SUCCESSORS`**：設定是模型與 effort 一起存的，
+  只改過 effort 的人也會存著舊型號，不接過去的話會掉回預設，原本選 Sonnet 種樹的人會變成付 Opus 的價錢
 - **呼叫 Claude 用官方 Java SDK**（`com.anthropic:anthropic-java`，Kotlin 直接用）。請求一樣不帶任何工具、
   SDK 自己的重試一樣關掉（`maxRetries(0)`）。SDK 3.x 把 API key 放在 `Authorization: Bearer` 送出，不是 `x-api-key`。
   SDK 自帶 Jackson 的 R8 規則，`app/proguard-rules.pro` 只補了 OpenTelemetry 參照的 AutoValue
 - **種樹交給 WorkManager**（`PlantWorker`），使用者切走 App 也會跑完；同一天只會有一份在跑（unique work、KEEP）。
-  被系統停掉時 `Diary.plant` 會把鎖解開；整個行程被殺掉的話，`planting` 逾期機制照網頁版（5 分鐘後可以再按）。
-  週報不走 WorkManager，在 `AppContainer.scope` 裡跑完並快取，切走頁面不會中斷
+  被系統停掉時 `Diary.plant` 會把鎖解開；整個行程被殺掉的話，下次啟動時 `releaseInterruptedPlanting` 放開
+  （`AppContainer` 建立 `Diary` 時叫一次）——樹只在這個行程裡種，剛啟動就還鎖著的一定沒有人在種。不放開的話，
+  那天過了凌晨 4:00 就永遠卡在「正在生長」、補種也按不下去。WorkManager 會把沒跑完的那份重排，
+  所以畫面要不要顯示「正在長」問的是 `PlantWorker.running`，不能只看那天的狀態
+- **按種樹會先把還沒送出的一起收下**：改到一半的那則、輸入框裡的字與照片都先存好才開始種——種下之後就不能再說、再改了。
+  存不進去（例如照片讀不到）就不種，東西留在原位。只打了字、一則都還沒送出時也能按種樹。
+  今天還沒種的時候，在森林裡點今天那一格是回首頁，不開詳情頁：從那裡種的話，首頁打到一半的字跟不上
+- **補種會讓那一週的週報重新整理一次**：週一就能看上週的週報，而週日、週六在週一（週二）還能補種，光靠補種窗口短於一週擋不住。
+  所以種下一天時刪掉那一週的週報快取，下次打開把那天也整理進去；整理週報的途中剛好補種完，那一份給人看但不存。網頁版還沒改
+- **日期要在回到畫面時對一次**（`repeatOnLifecycle(RESUMED)`），不能只靠每分鐘的計時：手機睡著時計時也停著，早上打開會先看到昨天那一頁
+- 週報不走 WorkManager，在 `AppContainer.scope` 裡跑完並快取，切走頁面不會中斷
 - **不做推播提醒**：「今天還沒種樹喔」就是在檢查人
 - 照片縮圖與 EXIF 轉正用 `Bitmap` + `ExifInterface`（`PhotoPrep`），規格同網頁版的 `ai.prepare_image`（長邊 1568px）；
   數字與預算的算術在 `Photos`（純 Kotlin，有 JVM 測試）。原圖照存在 `filesDir/photos/<日期>/<檔名>`，跟網頁版的 `photo_path` 同一種寫法；
@@ -58,7 +69,24 @@ Kotlin + Jetpack Compose 原生 App，在 claude.ai/code 雲端 session 開發�
   所以 `MainActivity` 自己建 Recomposer（`createLifecycleAwareWindowRecomposer`，其餘照 Compose 預設），
   動畫速度換成 `AppMotionScale`：0 當成 1，0.5 倍、2 倍照系統。跟網頁版一樣，App 的「開」蓋得過作業系統。
   季節與入夜只問 `LocalSky`（整個 App 一個每分鐘的節拍，規則在 `Seasons`，只看時鐘、不接任何使用者資料）
-- **轉螢幕不能丟東西**：輸入到一半的字、挑好的照片、種樹畫面、樹回話打到哪裡都存在 `rememberSaveable`
+- **轉螢幕、切頁不能丟東西**：種樹畫面、樹回話打到哪裡存在 `rememberSaveable`；還沒送出的東西（打到一半的字、挑好的照片、
+  改到一半的那則、正在回應的問題、說過「先不想」的那一題）存在 `Draft`，整個 App 共用 `AppContainer.draft` 那一份，每改一次就寫進手機。
+  不能靠 `rememberSaveable`：首頁一離開畫面就整個拆掉；按返回鍵離開（Android 11 以前）、從最近使用清單滑掉，系統什麼都不留；
+  存到一半轉螢幕，還原的是送出前的樣子，同一句會被收下兩次。照片挑好就抄一份進 `filesDir/draft/`，不能只記 `content://`——
+  那個讀取權限只到行程結束。問題的兩個記的是**日期**不是題目：題庫會循環，記題目的話同一題下次輪到時會一直被藏著。
+  收草稿、種樹都要拿著 `Draft.sending`，首頁重新打開時先等它放開，再看有沒有正在種的樹
+
+- **失敗時要說得出原因，不閃退**：額度用完、模型不能用、連不上、key 不對，各有各的話（`Diary` 的常數），其餘才是「樹睡著了」。
+  手機沒空間是 `NO_SPACE`：`AndroidSql` 把 SQLite 丟的例外換成 `TreeSayException`，畫面本來就接得住。
+  種樹途中切去別頁，回來時用 `PlantWorker.takeFailure` 說一次為什麼沒種成
+- **資料庫檔案壞掉時不能讓系統刪掉它**：Android 預設發現檔案壞了就刪掉重建，日記會一聲不吭消失。`AndroidSql` 改成把壞的那份
+  改名留在旁邊（`treesay.db.damaged-<時間>`），首頁說一次（`Diary.DAMAGED`），按過「知道了」就不再出現。
+  開著的途中才壞掉的話，那一次說「樹睡著了」，下一次讀就是空的一本，不用重開 App
+- **畫面讀日記一律要接住 `TreeSayException`**：協程裡沒接住的例外會讓整個 App 閃退。接住之後說得出原因，畫面停在原本的樣子
+- **收回要再按一次確認**：✕ 又小、又緊貼著 ✎，收回就拿不回來了。確認的「收回」放在下一行，連點兩下不會誤觸
+- **匯入時照 id 認得放下的記憶**：墓碑不留內容，只比內容的話，匯入舊檔會讓放下的記憶復活。網頁版的 id 是流水號、刪掉後會重用，
+  所以連建立的時間一起認（`memoryId`）。手機 → 網頁 → 手機繞一圈時網頁會重新編號，這個還認不出來，留給同步時處理
+- **小圖直接從檔案邊讀邊縮**（`PhotoPrep.thumbnail`），不要先把整張原圖讀進記憶體：一天十幾張原圖，打開首頁就會記憶體不足閃退
 
 ## 程式的分層
 
@@ -77,9 +105,9 @@ Kotlin + Jetpack Compose 原生 App，在 claude.ai/code 雲端 session 開發�
 - applicationId / namespace：`com.twtrubiks.treesay`（`scripts/ci/record.sh` 依賴這個值，改了要一起改）。
   不要改：applicationId 一變，手機會當成另一個 App，原本的日記就接不回來
 - 單一 module `app`，主畫面 `MainActivity`
-- **minSdk 28（Android 9）**，compileSdk 37，targetSdk 36，Java / Kotlin target 17
+- **minSdk 28（Android 9）**，compileSdk 37.1，targetSdk 36，Java / Kotlin target 17
   （`java.time` 在 API 26 就內建，不需要 core library desugaring；新增 API 29+ 的 API 前先跑 `./gradlew lintDebug` 看 NewApi）
-  （Compose 1.12 / core 1.19 的 AAR metadata 要求 compileSdk ≥ 37；缺 `platforms;android-37.0` 時 AGP 會自動下載）
+  （Compose 1.13 的 AAR metadata 要求 compileSdk ≥ 37.1，小版號寫在 `minorApiLevel`；缺 `platforms;android-37.1` 時 AGP 會自動下載）
 - 依賴版本集中在 `gradle/libs.versions.toml`
 - release 版開 R8（minify + shrinkResources）。簽名看環境變數：有 `TREESAY_KEYSTORE`、`TREESAY_KEYSTORE_PASSWORD`
   就用發版金鑰（PKCS12，alias `treesay`）；沒有就用這台機器的 debug 金鑰（錄影的 CI、自己 build），能和同一台機器的 debug 版互相覆蓋安裝
@@ -97,10 +125,10 @@ Kotlin + Jetpack Compose 原生 App，在 claude.ai/code 雲端 session 開發�
   - versionCode 是 2026-01-01 起算的分鐘數（workflow 算好用環境變數帶進來），不管從哪個 branch 發都只會變大
   - README 的下載連結是 `releases/latest/download/treesay.apk`。之後網頁版也發 Release 的話，「latest」會指到網頁版那一個，連結要改
 - AGP 9.x 使用 built-in Kotlin：**不要**套 `org.jetbrains.kotlin.android`，Compose 要套 `org.jetbrains.kotlin.plugin.compose`
-- 版本起點（2026-10 查的最新穩定版）：AGP 9.4.1、Kotlin / Compose compiler plugin 2.4.21、Gradle wrapper 9.8.2、
-  Compose BOM 2026.09.00、activity-compose 1.13.0、core-ktx 1.19.1、lifecycle-runtime-ktx 2.11.0、
-  androidx.test runner 1.7.0、core 1.7.0、ext:junit 1.3.0、uiautomator 2.4.0、anthropic-java 3.3.0、
-  work-runtime-ktx 2.12.0、exifinterface 1.4.2、sqlite-jdbc 3.53.4.0（只給 JVM 測試）。
+- 版本起點（2026-12 查的最新穩定版）：AGP 9.5.3、Kotlin / Compose compiler plugin 2.5.0、Gradle wrapper 9.9.4、
+  Compose BOM 2026.12.00、activity-compose 1.13.1、core-ktx 1.20.0、lifecycle-runtime-ktx 2.11.1、
+  androidx.test runner 1.7.0、core 1.7.0、ext:junit 1.3.0、uiautomator 2.4.1、anthropic-java 3.27.0、
+  work-runtime-ktx 2.12.0、exifinterface 1.4.2、sqlite-jdbc 3.55.0.0（只給 JVM 測試）。
   JSON 用 anthropic-java 帶進來的 Jackson（tree model，不靠反射，R8 不用另外加規則）。
   mockwebserver 刻意停在 4.12.0：要跟 anthropic-java 帶進來的 OkHttp 4.x 同一個大版本，lint 的 NewerVersionAvailable 不用理。
   若 build 報版本相容問題，以錯誤訊息為準調整，並更新這段
@@ -130,7 +158,7 @@ CI 錄影前也會跑 `testDebugUnitTest`，沒過就不會錄影（失敗原因
 ## 錄影測試：DemoRecordingTest
 
 `app/src/androidTest/java/com/twtrubiks/treesay/DemoRecordingTest.kt`，CI 只錄這個 class，
-`record.sh` 在它執行期間用 `screenrecord` 錄整個螢幕。找元件、輪詢、截圖這些跟 `SystemUiTest` 共用，放在 `UiTest`。
+`record.sh` 在它執行期間用 `screenrecord` 錄整個螢幕。找元件、輪詢、截圖這些跟 `SystemUiTest`、`DailyLifeTest` 共用，放在 `UiTest`。
 
 - 用 UiAutomator 操作（真實時間驅動，動畫會正常播放），不要用 Compose test rule
 - **不要用 `ActivityScenario` 開 App**，用 `context.startActivity(Intent(...))`：樹的風與呼吸是無限動畫，主執行緒每一格都排著畫面更新，
@@ -166,10 +194,41 @@ CI 錄影前也會跑 `testDebugUnitTest`，沒過就不會錄影（失敗原因
 所以 `record.sh` 在錄影結束、截圖 pull 回來之後先 `pm clear` 再跑，輸出在 `system-ui-test.txt`、`logcat-system-ui.txt`，截圖是 `system-*.png`。
 只放不是 App 畫的畫面，每個 Android 版本長得不一樣，只能點一次才知道接不接得上：
 - 系統的照片挑選器：Android 9、10 是檔案畫面（找得到檔名），Android 11 以後是照片挑選器（只有縮圖，挑第一張）。
-  照片先放進相簿：Android 10 以後 App 直接寫 MediaStore，Android 9 要權限，交給 shell 複製再廣播掃描
+  照片先放進相簿：Android 10 以後 App 直接寫 MediaStore，Android 9 要權限，交給 shell 複製再廣播掃描。
+  檔案畫面會停在上次開的資料夾，找不到照片時先從左上角的選單切到「最近」
 - 存檔與開檔的檔案畫面：匯出到 Download（先從左上角的選單切到 Downloads，停在「最近」的話不能存），
   用 shell 讀出檔案內容核對，再從開檔畫面挑同一份匯回來
 - 系統「移除動畫」：隔 0.7 秒拍兩張比對，App 選「開」要在動，選「關」或「跟系統」要靜止。結束時把動畫速度改回 1
+- 小手機（`wm size`、`wm density` 調成 360×640dp）加上系統字體最大、鍵盤開著、橫著拿：
+  題目、照片、十幾行字都在的時候，輸入框和「丟給樹」還是看得到、按得到。結束時全部改回來
+
+## 像真的人一樣過一天：DailyLifeTest
+
+`app/src/androidTest/java/com/twtrubiks/treesay/DailyLifeTest.kt`，不錄影，`record.sh` 在 SystemUiTest 之後 `pm clear` 再跑。
+錄影走順利的路，這裡走手忙腳亂的那條：連點、只有空白也按送出、打到一半按 Home、返回鍵、轉螢幕或切頁、改字改到一半轉螢幕、收回、
+沒按送出（或沒按「改好」）就按種樹又馬上轉螢幕、種樹種不起來再按一次、等的時候切走、改到一半就去改另一則。新的操作會不會弄丟使用者打的字，加在這裡。
+- 白天（`#daytime`）與晚上（`#evening`）分兩次 `am instrument`，中間 App 的行程會被關掉，白天的話要靠磁碟留到晚上；兩次之間不清資料。
+  白天結束前把今天標成「正在種」，當作種到一半 App 被系統關掉，晚上重新打開要能照常寫、照常種
+- 最後的 `#lookingBack` 是回頭看：森林翻到上個月、點進某天再回來要停在原本的月份；週報挑的那一週、拿完 key 回來、失敗再試一次
+- 假伺服器回的日記是真的 Opus 5.6 拿同樣的訊息與 prompt 寫的，一天裡好事壞事都有
+
+## 每一顆按鈕、手機出狀況：EveryButtonTest
+
+`app/src/androidTest/java/com/twtrubiks/treesay/EveryButtonTest.kt`，不錄影，在 DailyLifeTest 之後跑。別的測試沒按到的按鈕都在這裡按一次。
+五段各自從剛裝好的樣子開始（`record.sh` 一段一次 `pm clear` 加一次 `am instrument`，截圖每一段跑完就 pull），新增一段要同時加進 `record.sh` 的 `EVERY_BUTTON_PARTS`：
+- `#homeButtons`：不回應這一題、拿掉照片、照片卡在雲端下不來（用具名管道假裝：打開之後沒有人寫就一直等）、不改了、沒有 key 時連點兩下種樹
+- `#settingsButtons`：給 key、換一把、清除，每個模型與 effort 各選一次，再種一次樹確認請求真的帶著選的那組。手機開著深色模式，看截圖有沒有字看不見
+- `#waitingAndLookingBack`：等的時候連按「再種一次」只能送出一次請求；森林換月、連點兩下某一天、過了補種窗口的那天
+- `#brokenDiary`：打開 App 時資料庫檔案已經壞了
+- `#offline`：`svc wifi`／`svc data` 關掉網路，結束時打開
+
+## 放過一夜再打開：OvernightTest
+
+`app/src/androidTest/java/com/twtrubiks/treesay/OvernightTest.kt`，不錄影，在 EveryButtonTest 之後 `pm clear` 再跑。
+用 `su 0 date` 調模擬器的時鐘（真機做不到），`record.sh` 跑完會調回來——時鐘不對，後面的冒煙測試連 Claude 時 TLS 會失敗。
+六段（`#part1Night`～`#part6NothingLeftToPay`）照順序各跑一次 `am instrument`，每一段之間 App 的行程都被砍掉、資料留著：
+晚上打到一半睡著、隔天早上打開、等樹長大時跨過凌晨 4:00、拿 key 時跨過 4:00、樹的回話開著放過 4:00、額度用完。
+假的 Claude 是 `ScriptedClaude`（可以排好哪一次要慢、要失敗），`DailyLifeTest`、`EveryButtonTest` 也用同一個。
 
 ## 錄影流程（GitHub Actions）
 
@@ -197,7 +256,10 @@ CI 錄影前也會跑 `testDebugUnitTest`，沒過就不會錄影（失敗原因
 
    - `/tmp/media/frames/*.png`：每 2 秒一張影格，用 Read 看圖確認畫面
    - `/tmp/media/screenshots/*.png`：測試在關鍵畫面存的截圖（半解析度）
-   - `/tmp/media/screenshots/system-*.png`：`SystemUiTest` 的截圖（挑選器、檔案畫面、移除動畫時的首頁）
+   - `/tmp/media/screenshots/system-*.png`：`SystemUiTest` 的截圖（挑選器、檔案畫面、移除動畫時的首頁、小手機加大字體）
+   - `/tmp/media/screenshots/life-*.png`：`DailyLifeTest` 的截圖
+   - `/tmp/media/screenshots/tap-*.png`：`EveryButtonTest` 的截圖
+   - `/tmp/media/screenshots/night-*.png`：`OvernightTest` 的截圖
    - `/tmp/media/screenshots/release-*.png`：錄影結束後覆蓋安裝 release 版拍的截圖。`release-1-launch.png` 是剛打開的首頁，
      `release-2-key-check.png` 是用 `uiautomator dump` 找元件：丟一句話、按種樹、在輸入 key 的畫面輸入假 key 之後等到 401 文案。
      樹一直在動的話 dump 等不到畫面靜止（`could not get idle state`）。App 的「開」蓋得過系統的移除動畫，
@@ -205,6 +267,7 @@ CI 錄影前也會跑 `testDebugUnitTest`，沒過就不會錄影（失敗原因
      系統的轉場與鍵盤動畫也設成 0。
      輸入框拿到焦點後游標會閃、鍵盤會打開，一樣等不到，所以每一頁先在沒有人拿到焦點時 dump 一次記下座標，打完字收起鍵盤再按
      （R8 壓過的 SDK 只有真的打 API 才跑得到，等不到文案 job 會失敗）；
+     `release-3-restored.png` 是切到桌面、`am kill` 收掉 App 之後再打開，要停在原本輸入 key 的那一頁；
      `release-smoke.txt` 是啟動時間，`logcat-release.txt` 有 `FATAL EXCEPTION` 時 job 會失敗
    - `/tmp/media/info.txt`：branch、commit、api level、run 網址、job status
    - `/tmp/media/gradle-build.txt`：CI 的 Gradle build 輸出
@@ -212,6 +275,9 @@ CI 錄影前也會跑 `testDebugUnitTest`，沒過就不會錄影（失敗原因
    - `/tmp/media/device-test.txt`：DeviceTest 的輸出
    - `/tmp/media/instrument.txt`、`logcat.txt`：DemoRecordingTest 的輸出與 log
    - `/tmp/media/system-ui-test.txt`、`logcat-system-ui.txt`：SystemUiTest 的輸出與 log
+   - `/tmp/media/daily-life-daytime.txt`、`daily-life-evening.txt`、`daily-life-lookingBack.txt`、`logcat-daily-life.txt`：DailyLifeTest 的輸出與 log
+   - `/tmp/media/every-button-*.txt`、`logcat-every-button.txt`：EveryButtonTest 每一段的輸出與 log
+   - `/tmp/media/overnight-*.txt`、`logcat-overnight.txt`：OvernightTest 每一段的輸出與 log
    - `/tmp/media/demo.mp4`：壓縮後的影片（給使用者看）
 
 看完 frames 確認畫面正常後，把 `/tmp/media/demo.mp4` 複製到 session 的 scratchpad 目錄，
