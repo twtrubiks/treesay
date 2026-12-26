@@ -1,4 +1,4 @@
 -r requirements.txt
 
-pytest>=9.0
-httpx>=0.28
+pytest>=9.2
+httpx>=0.29

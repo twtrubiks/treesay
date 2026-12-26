@@ -1,7 +1,7 @@
-fastapi>=0.139
-uvicorn[standard]>=0.51
-sqlalchemy>=2.0
-python-multipart>=0.0.32
-anthropic>=1.13
+fastapi>=0.168
+uvicorn[standard]>=0.58
+sqlalchemy>=2.1
+python-multipart>=0.0.37
+anthropic>=2.25
 python-dotenv>=1.2
-pillow>=12.3
+pillow>=13.0
