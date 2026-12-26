@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { api } from '@/api'
+import { api, messageOf } from '@/api'
 import type { UsageResponse } from '@/types'
 
 const usage = ref<UsageResponse | null>(null)
@@ -24,7 +24,7 @@ onMounted(async () => {
   try {
     usage.value = await api.getUsage()
   } catch (e) {
-    errorText.value = e instanceof Error ? e.message : '樹睡著了，等等再來 🌙'
+    errorText.value = messageOf(e)
   } finally {
     loading.value = false
   }

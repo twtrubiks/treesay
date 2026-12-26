@@ -10,14 +10,22 @@ const emit = defineEmits<{ done: [] }>()
 const shown = ref('')
 let timer: number | undefined
 
+// 照「看起來是一個字」來切：表情符號由好幾個碼組成，切在中間會先冒出破碎的字
+function split(text: string): string[] {
+  if (!('Segmenter' in Intl)) return Array.from(text)
+  return Array.from(new Intl.Segmenter('zh-Hant').segment(text), (s) => s.segment)
+}
+
 function start() {
   window.clearInterval(timer)
   shown.value = ''
-  let i = 0
+  const letters = split(props.text)
+  const startedAt = performance.now()
   timer = window.setInterval(() => {
-    i += 1
-    shown.value = props.text.slice(0, i)
-    if (i >= props.text.length) {
+    // 看過了多久，不是數第幾次：分頁放在背景時計時器一秒才響一次，回來要跟得上
+    const i = Math.floor((performance.now() - startedAt) / props.speed)
+    shown.value = letters.slice(0, i).join('')
+    if (i >= letters.length) {
       window.clearInterval(timer)
       emit('done')
     }

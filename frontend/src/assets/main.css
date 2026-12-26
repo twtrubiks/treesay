@@ -147,3 +147,21 @@ input {
     transform: translateY(0);
   }
 }
+
+/* 錯誤（療癒文案） */
+.error-toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  /* 置中用 translate 個別屬性：ts-fade-in 動的是 transform，寫在 transform 裡會被蓋掉，
+     淡入那 0.4 秒提示會偏右半個寬度 */
+  translate: -50% 0;
+  background: var(--ink);
+  color: var(--bg-card);
+  padding: 12px 26px;
+  border-radius: 20px;
+  font: 500 18px var(--sans);
+  cursor: pointer;
+  animation: ts-fade-in 0.4s ease;
+  z-index: 60;
+}

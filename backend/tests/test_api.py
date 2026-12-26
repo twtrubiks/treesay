@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -1321,6 +1322,23 @@ class TestFrontendServing:
         r = client.get("/forest")
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]
+
+    def test_pages_are_revalidated_and_missing_assets_are_404(self, tmp_path):
+        """重新打包後要看得到新版：頁面每次確認，找不到的舊檔案不能回一頁 HTML。"""
+        import main
+
+        (tmp_path / "index.html").write_text("<html>")
+        (tmp_path / "assets").mkdir()
+        (tmp_path / "assets" / "a-123.js").write_text("1")
+        app = FastAPI()
+        app.mount("/", main.SPAStaticFiles(directory=tmp_path, html=True))
+        site = TestClient(app)
+        for page in ("/", "/forest"):
+            r = site.get(page)
+            assert r.status_code == 200
+            assert r.headers["cache-control"] == "no-cache"
+        assert "cache-control" not in site.get("/assets/a-123.js").headers
+        assert site.get("/assets/old-456.js").status_code == 404
 
 
 class TestUsage:

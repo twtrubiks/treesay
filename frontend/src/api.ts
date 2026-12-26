@@ -19,14 +19,21 @@ export class ApiError extends Error {
   }
 }
 
-const FALLBACK_MESSAGE = '樹睡著了，等等再來 🌙'
+export const FALLBACK_MESSAGE = '樹睡著了，等等再來 🌙'
+// 連後端都碰不到：等再久也不會好，要說的是去看看程式還在不在
+const UNREACHABLE_MESSAGE = '連不上樹說 🌙 看看它是不是還開著，再試一次'
+
+// 出錯時要給使用者看的話
+export function messageOf(e: unknown): string {
+  return e instanceof ApiError ? e.message : FALLBACK_MESSAGE
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, init)
   } catch {
-    throw new ApiError(0, FALLBACK_MESSAGE)
+    throw new ApiError(0, UNREACHABLE_MESSAGE)
   }
   if (!res.ok) {
     let detail = FALLBACK_MESSAGE
@@ -62,9 +69,7 @@ export const api = {
   deleteMessage: (id: number) =>
     request<{ ok: boolean }>(`/api/messages/${id}`, { method: 'DELETE' }),
 
-  plant: () => request<DayDetail>('/api/today/plant', { method: 'POST' }),
-
-  // 補種那天忘了按的樹（後端限定窗口內）
+  // 種下那一天的樹：今天的，或補種前一兩天忘了按的（後端限定窗口內）
   plantDay: (date: string) =>
     request<DayDetail>(`/api/days/${date}/plant`, { method: 'POST' }),
 

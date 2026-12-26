@@ -33,10 +33,20 @@ export function isEveningNow(): boolean {
   return h >= 18 || h < 4
 }
 
+// Enter 送出。輸入法選字也是按 Enter，不能算：Safari 選完字才補送這個事件，
+// 那時 isComposing 已經是 false，只剩 keyCode 229 認得出來
+export function isSubmitKey(e: KeyboardEvent): boolean {
+  return e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229
+}
+
 // 現在所屬的日記日期，與後端 effective_date 同一條規則：減 4 小時取日期。
 // 單人本機 app，前後端同一個時鐘，前端照抄這條規則不會有偏移
 export function effectiveDateNow(): string {
-  const d = new Date(Date.now() - 4 * 60 * 60 * 1000)
+  return effectiveDateOf(new Date())
+}
+
+export function effectiveDateOf(t: Date): string {
+  const d = new Date(t.getTime() - 4 * 60 * 60 * 1000)
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${mm}-${dd}`

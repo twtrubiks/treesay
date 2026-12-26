@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { api } from '@/api'
+import { api, ApiError, messageOf } from '@/api'
 import { parseDate } from '@/format'
 import type { MemoryOut } from '@/types'
 
 const memories = ref<MemoryOut[]>([])
 const loading = ref(true)
 const errorText = ref('')
+// 放下失敗時講的話：跟讀不到清單分開，不能因為一條沒放成，整份清單就不見
+const letGoError = ref('')
 // 兩段式放下：第一按只是問一聲，再按一次才真的放下——沒有跳出視窗的驚嚇
 const confirmingId = ref<number | null>(null)
 
@@ -22,24 +24,33 @@ async function load() {
   try {
     memories.value = await api.getMemories()
   } catch (e) {
-    errorText.value = e instanceof Error ? e.message : '樹睡著了，等等再來 🌙'
+    errorText.value = messageOf(e)
   } finally {
     loading.value = false
   }
 }
 
-async function letGo(m: MemoryOut) {
+// detail > 1 是連點兩下的第二下，還沒看到「再按一次」，不算答應
+async function letGo(m: MemoryOut, e: MouseEvent) {
   if (confirmingId.value !== m.id) {
     confirmingId.value = m.id
+    // Safari 點按鈕不會給它焦點，沒有焦點就等不到 blur，問句會一直掛著
+    ;(e.currentTarget as HTMLElement).focus()
     return
   }
+  if (e.detail > 1) return
   confirmingId.value = null
+  letGoError.value = ''
   try {
     await api.deleteMemory(m.id)
-    memories.value = memories.value.filter((x) => x.id !== m.id)
   } catch (e) {
-    errorText.value = e instanceof Error ? e.message : '樹睡著了，等等再來 🌙'
+    // 404 是別的分頁已經放下了，結果一樣
+    if (!(e instanceof ApiError && e.status === 404)) {
+      letGoError.value = messageOf(e)
+      return
+    }
   }
+  memories.value = memories.value.filter((x) => x.id !== m.id)
 }
 
 onMounted(load)
@@ -74,7 +85,7 @@ onMounted(load)
           <button
             class="let-go"
             :class="{ confirming: confirmingId === m.id }"
-            @click="letGo(m)"
+            @click="letGo(m, $event)"
             @blur="confirmingId === m.id && (confirmingId = null)"
           >
             {{ confirmingId === m.id ? '再按一次，就放下' : '放下' }}
@@ -82,6 +93,8 @@ onMounted(load)
         </div>
       </div>
     </div>
+
+    <div v-if="letGoError" class="error-toast" @click="letGoError = ''">{{ letGoError }}</div>
   </div>
 </template>
 

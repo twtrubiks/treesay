@@ -1,9 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
-import { api, ApiError } from '@/api'
+import { ApiError, FALLBACK_MESSAGE, messageOf } from '@/api'
 import EmotionTree from '@/components/EmotionTree.vue'
 import TypeWriter from '@/components/TypeWriter.vue'
+import {
+  answeringOn,
+  type DraftPhoto,
+  dropPhoto,
+  editingId,
+  editText,
+  input,
+  photo,
+  pickPhoto,
+  questionHiddenOn,
+} from '@/draft'
 import { EMOTION_META } from '@/emotions'
 import { reduceMotion } from '@/motion'
 import {
@@ -11,6 +22,7 @@ import {
   formatDateLabel,
   formatTime,
   greetingForNow,
+  isSubmitKey,
   parseDate,
 } from '@/format'
 import { sky } from '@/season'
@@ -19,41 +31,53 @@ import type { MessageOut } from '@/types'
 
 const store = useTodayStore()
 
-const input = ref('')
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const composerRef = ref<HTMLElement | null>(null)
+const editRef = ref<HTMLTextAreaElement | null>(null)
+const fileInputRef = ref<HTMLInputElement | null>(null)
 // 「聊聊這個」按下去要看得見：輸入框被 chat-spacer 推到頁尾，
 // 只做 focus 的話畫面毫無動靜，等於按了沒反應
 const composerNudge = ref(false)
 let nudgeTimer: ReturnType<typeof setTimeout> | undefined
-// 按下「聊聊這個」後，把問題留在輸入框上方——按鈕說了「這個」，
-// 寫的時候就得看得到「這個」是什麼。送出後自動退場，不留成待辦
-const answering = ref<string | null>(null)
-const photoFile = ref<File | null>(null)
-const photoPreview = ref<string | null>(null)
-const fileInputRef = ref<HTMLInputElement | null>(null)
-const questionHidden = ref(false)
-// 正在改哪一則（null 就是沒人在改）
-const editingId = ref<number | null>(null)
-const editText = ref('')
+// 按了 ✕、還沒確定要不要收回的那一則
+const retractingId = ref<number | null>(null)
 
 // 種樹按鈕跟著一天的節奏：入夜且說過話才暖起來。入夜看 season.ts 的 sky，
 // 跟首頁的樹同一個節拍，開著跨過 18:00 時一起入夜
 const evening = computed(() => sky.value.night)
 // 每分鐘對一次日期——頁面開著跨過凌晨 4:00 的話，day 還停在前一天，不重抓就寫不了今天
 const minuteTimer = setInterval(reloadIfStale, 60_000)
+// 樹在別處長著的時候（種到一半重新整理、切走再回來、另一個分頁按的），等它長好
+const growTimer = setInterval(() => {
+  if (day.value?.status === 'planting') load()
+}, 2_000)
 
 // 種樹全螢幕流程：none → growing →（成功）done
 const overlay = ref<'none' | 'growing' | 'done'>('none')
 const replyTyped = ref(false)
 
-const localError = ref<string | null>(null)
+const error = ref<string | null>(null)
+const loadError = ref<string | null>(null)
 
 const day = computed(() => store.today)
 const isCollecting = computed(() => day.value?.status === 'collecting')
 const isPlanted = computed(() => day.value?.status === 'planted')
 const emotionMeta = computed(() =>
   day.value?.emotion ? EMOTION_META[day.value.emotion] : null,
+)
+// 按下「聊聊這個」後，把問題留在輸入框上方——按鈕說了「這個」，
+// 寫的時候就得看得到「這個」是什麼。送出後自動退場，不留成待辦
+const answering = computed(() =>
+  day.value && answeringOn.value === day.value.date ? day.value.question : null,
+)
+const questionHidden = computed(() => questionHiddenOn.value === day.value?.date)
+// 打好還沒送出的也算說過話：按下種樹會先替它送出去
+const hasWords = computed(
+  () => !!day.value?.messages.length || !!input.value.trim() || !!photo.value,
+)
+// 等待畫面陪著的最後一句話；最後一則只有照片時，往前找有字的
+const lastWords = computed(
+  () => day.value?.messages.filter((m) => m.content).at(-1)?.content,
 )
 // 補種邀請怎麼稱呼那一天：窗口只有兩天，不是昨天就是前天
 const backfillLabel = computed(() => {
@@ -72,31 +96,66 @@ const treeWidth = computed(() => {
   const n = day.value?.messages.length ?? 0
   return Math.min(48 + n * 5.25, 90)
 })
-onMounted(async () => {
+
+onMounted(() => {
   // 筆電睡眠時 timer 不會跑，回到分頁那一刻先對一次日期，不讓過期畫面多留一分鐘
   document.addEventListener('visibilitychange', onVisibilityChange)
-  await store.load().catch(() => {
-    localError.value = '樹睡著了，等等再來 🌙'
-  })
-  if (store.today?.status === 'planting') overlay.value = 'growing'
+  load()
 })
+
+onUnmounted(() => {
+  clearTimeout(nudgeTimer)
+  clearInterval(minuteTimer)
+  clearInterval(growTimer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
+
+async function load() {
+  try {
+    await store.load()
+    loadError.value = null
+  } catch (e) {
+    // 手上還有畫面就不打擾，下一次節拍會再試
+    loadError.value = messageOf(e)
+    return
+  }
+  // 改到一半的那則已經不在了（別的分頁收回了、樹種下了、換了一天）
+  if (editingId.value && !(isCollecting.value && editingMessage())) cancelEdit()
+}
+
+watch(
+  () => day.value?.status,
+  (now) => {
+    if (now === 'planting') {
+      if (overlay.value === 'none') {
+        error.value = null
+        replyTyped.value = false
+        overlay.value = 'growing'
+      }
+    } else if (overlay.value === 'growing' && !store.planting) {
+      overlay.value = now === 'planted' ? 'done' : 'none'
+      if (now === 'collecting') error.value = FALLBACK_MESSAGE
+    }
+  },
+  { immediate: true },
+)
 
 // 日期過期才重抓，平常的分鐘節拍不多打任何 API；種樹儀式進行中不動它
 async function reloadIfStale() {
   if (overlay.value !== 'none') return
-  if (!store.today || store.today.date === effectiveDateNow()) return
-  try {
-    await store.load()
-    // 新的一天有新的問題：昨天按過「先不想」、答到一半的引用都不該跟過來
-    questionHidden.value = false
-    answering.value = null
-  } catch {
-    // 靜默就好，下一分鐘還會再試——凌晨四點不需要錯誤 toast
-  }
+  if (store.today?.date === effectiveDateNow()) return
+  await load()
 }
 
 function onVisibilityChange() {
   if (document.visibilityState === 'visible') reloadIfStale()
+}
+
+// 說出來的事失敗了：告訴使用者。409／404 是畫面過期（別的分頁已經種下、收回了），
+// 重抓一次，不留一個還能寫的假象
+async function fail(e: unknown) {
+  error.value = messageOf(e)
+  if (e instanceof ApiError && (e.status === 409 || e.status === 404)) await load()
 }
 
 // 輸入框跟著字長高。固定兩行的話，打到第三行就開始往上滾——寫的人看不見
@@ -115,75 +174,117 @@ function autosizeComposer() {
   el.style.overflowY = needed > COMPOSER_MAX_HEIGHT ? 'auto' : 'hidden'
 }
 
-async function send() {
-  const content = input.value.trim()
-  if (!content && !photoFile.value) return
+// flush post：等字進了 DOM 才量得到對的高度。輸入框一出現也量一次，留著的草稿才撐得開
+watch([input, textareaRef], autosizeComposer, { flush: 'post' })
+
+let sending: Promise<boolean> | null = null
+
+// 把框裡的東西丟給樹。沒有東西可送也算成功；失敗回 false
+async function send(): Promise<boolean> {
+  // 上一則還在路上就等它：順序才不會亂。它沒送成的話，字已經還回框裡，先停下來
+  while (sending) if (!(await sending)) return false
+  const text = input.value
+  const picked = photo.value
+  if (!text.trim() && !picked) return true
+  // 先從框裡拿走：連按兩下不會變成兩則，送的途中也能接著打下一句
+  input.value = ''
+  photo.value = null
+  sending = deliver(text, picked)
+  const sent = await sending
+  sending = null
+  return sent
+}
+
+async function deliver(text: string, picked: DraftPhoto | null): Promise<boolean> {
   try {
-    await store.send(content, photoFile.value ?? undefined)
-    input.value = ''
-    clearPhoto()
-    answering.value = null
-    // 清空是 v-model 下一輪才進 DOM，這時候量高度會量到還沒清掉的字
-    nextTick(autosizeComposer)
-  } catch {
-    // 錯誤文案已寫入 store.error
+    await store.send(text.trim(), picked?.file)
+    if (picked) URL.revokeObjectURL(picked.url)
+    answeringOn.value = ''
+    error.value = null
+    return true
+  } catch (e) {
+    // 沒送成：字和照片都還給輸入框，放在途中接著打的字前面
+    input.value = input.value ? `${text}\n${input.value}` : text
+    if (picked && !photo.value) photo.value = picked
+    await fail(e)
+    return false
   }
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+  if (isSubmitKey(e)) {
     e.preventDefault()
     send()
   }
 }
 
-function pickPhoto() {
-  fileInputRef.value?.click()
-}
-
 function onPhotoChange(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  photoFile.value = file
-  photoPreview.value = URL.createObjectURL(file)
+  const el = e.target as HTMLInputElement
+  const file = el.files?.[0]
+  if (file) pickPhoto(file)
+  // 清掉才能再挑同一張
+  el.value = ''
 }
 
-function clearPhoto() {
-  if (photoPreview.value) URL.revokeObjectURL(photoPreview.value)
-  photoFile.value = null
-  photoPreview.value = null
-  if (fileInputRef.value) fileInputRef.value.value = ''
+// 瀏覽器自己都畫不出來的檔案（文字檔、壞掉的圖、它不認得的格式），送出去也只是一張破圖
+function onPhotoUnreadable() {
+  dropPhoto()
+  error.value = '這個檔案樹看不懂 🍂 換一張照片試試'
 }
 
-async function removeMessage(id: number) {
+// 收回就真的拿不回來了，而 ✕ 又小、又緊貼著 ✎：第一下只是問一聲，再按一次才收回。
+// detail > 1 是連點兩下的第二下，還沒看到問句，不算答應
+async function retract(m: MessageOut, e: MouseEvent) {
+  if (retractingId.value !== m.id) {
+    retractingId.value = m.id
+    // Safari 點按鈕不會給它焦點，沒有焦點就等不到 blur，問句會一直掛著
+    ;(e.currentTarget as HTMLElement).focus()
+    return
+  }
+  if (e.detail > 1) return
+  retractingId.value = null
   try {
-    await store.remove(id)
+    await store.remove(m.id)
+    error.value = null
   } catch (e) {
-    localError.value = e instanceof ApiError ? e.message : '樹睡著了，等等再來 🌙'
+    // 別的分頁已經收回了：結果一樣，把畫面對上就好
+    if (e instanceof ApiError && e.status === 404) await load()
+    else await fail(e)
   }
 }
 
-// 打錯字改回來：泡泡原地變輸入框。只有今天、樹還沒收下的話能改
-function startEdit(m: MessageOut) {
-  editingId.value = m.id
+function editingMessage(): MessageOut | undefined {
+  return day.value?.messages.find((m) => String(m.id) === editingId.value)
+}
+
+// 打錯字改回來：泡泡原地變輸入框。只有今天、樹還沒收下的話能改。
+// 上一則改到一半就先收好，不能因為換一則就把改的字丟掉
+async function startEdit(m: MessageOut) {
+  if (!(await saveEdit())) return
   editText.value = m.content
+  editingId.value = String(m.id)
 }
 
 function cancelEdit() {
-  editingId.value = null
+  editingId.value = ''
   editText.value = ''
 }
 
 // 一進編輯就把游標放句尾、高度撐開，讓人直接接著改。
-// 等 nextTick：ref 回呼跑在元素進 DOM 之前，那時量到的 scrollHeight 是 0
-function onEditMount(el: unknown) {
-  const node = el as HTMLTextAreaElement | null
-  if (!node) return
-  nextTick(() => {
-    node.focus()
-    node.setSelectionRange(node.value.length, node.value.length)
-    autosizeEdit(node)
-  })
+// 只在輸入框出現的那一刻做：每次重畫都做的話，在句子中間插字，游標會一直跳到最後面
+watch(
+  editRef,
+  (el) => {
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+    autosizeEdit(el)
+  },
+  { flush: 'post' },
+)
+
+function setEditRef(el: unknown) {
+  editRef.value = el as HTMLTextAreaElement | null
 }
 
 function autosizeEdit(el: HTMLTextAreaElement) {
@@ -195,38 +296,44 @@ function onEditInput(e: Event) {
   autosizeEdit(e.target as HTMLTextAreaElement)
 }
 
-async function saveEdit(m: MessageOut) {
+// 把改到一半的那則存好。沒人在改也算成功；失敗回 false，字留在框裡
+async function saveEdit(): Promise<boolean> {
+  const m = editingMessage()
   const content = editText.value.trim()
   // 沒改，或整句被清空（想整句拿掉請用收回）：安靜退出，不打擾也不報錯
-  if (content === m.content || (!content && !m.photo_url)) {
+  if (!m || content === m.content || (!content && !m.photo_url)) {
     cancelEdit()
-    return
+    return true
   }
   try {
     await store.edit(m.id, content)
-    cancelEdit()
+    if (editingId.value === String(m.id)) cancelEdit()
+    error.value = null
+    return true
   } catch (e) {
-    localError.value = e instanceof ApiError ? e.message : '樹睡著了，等等再來 🌙'
+    await fail(e)
+    return false
   }
 }
 
-function onEditKeydown(e: KeyboardEvent, m: MessageOut) {
-  if (e.key === 'Escape') {
+function onEditKeydown(e: KeyboardEvent) {
+  // 選字途中按 Esc 是取消選字，不是不改了
+  if (e.key === 'Escape' && !e.isComposing) {
     e.preventDefault()
     cancelEdit()
-  } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+  } else if (isSubmitKey(e)) {
     e.preventDefault()
-    saveEdit(m)
+    saveEdit()
   }
 }
 
 function dropAnswering() {
-  answering.value = null
+  answeringOn.value = ''
   textareaRef.value?.focus()
 }
 
 function focusInput() {
-  answering.value = day.value?.question ?? null
+  answeringOn.value = day.value?.date ?? ''
   // preventScroll：讓下面的 smooth 捲動接手，否則瀏覽器會先瞬移一次
   textareaRef.value?.focus({ preventScroll: true })
   composerRef.value?.scrollIntoView({
@@ -242,32 +349,36 @@ function focusInput() {
   })
 }
 
-onUnmounted(() => {
-  clearTimeout(nudgeTimer)
-  clearInterval(minuteTimer)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-})
+let preparing = false
 
 async function plant() {
-  overlay.value = 'growing'
+  if (preparing || store.planting || overlay.value !== 'none') return
+  preparing = true
+  const date = day.value?.date
+  try {
+    // 改到一半的、打好還沒送出的，都是今天說的話：先收好再種
+    if (!(await saveEdit()) || !(await send())) return
+  } finally {
+    preparing = false
+  }
+  // 收那句話時剛好過了凌晨四點：畫面已經換到新的一天，昨天的由補種邀請接手
+  if (day.value?.date !== date || !day.value?.messages.length) return
+  error.value = null
   replyTyped.value = false
+  overlay.value = 'growing'
   try {
     await store.plant()
     overlay.value = 'done'
-  } catch {
+  } catch (e) {
     overlay.value = 'none'
+    await fail(e)
   }
 }
 
 function closeOverlay() {
   overlay.value = 'none'
-}
-
-const errorText = computed(() => store.error ?? localError.value)
-
-function dismissError() {
-  store.error = null
-  localError.value = null
+  // 剛過凌晨四點種下的是昨天的樹，看完就換到今天
+  nextTick(reloadIfStale)
 }
 </script>
 
@@ -296,10 +407,10 @@ function dismissError() {
           v-if="isCollecting"
           class="plant-btn"
           :class="{
-            dormant: day.messages.length === 0,
-            lit: evening && day.messages.length > 0,
+            dormant: !hasWords,
+            lit: evening && hasWords,
           }"
-          :disabled="day.messages.length === 0"
+          :disabled="!hasWords"
           @click="plant"
         >
           種下今天的樹 🌱
@@ -312,7 +423,7 @@ function dismissError() {
       <div class="question-text">{{ day.question }}</div>
       <div class="question-actions">
         <button class="q-btn primary" @click="focusInput">聊聊這個</button>
-        <button class="q-btn quiet" @click="questionHidden = true">先不想</button>
+        <button class="q-btn quiet" @click="questionHiddenOn = day.date">先不想</button>
       </div>
     </div>
 
@@ -347,21 +458,37 @@ function dismissError() {
     <!-- 收集中：聊天泡泡 -->
     <div v-if="!isPlanted" class="chat">
       <template v-for="m in day.messages" :key="m.id">
-        <div class="bubble-row" :class="{ 'row-editing': editingId === m.id }">
-          <template v-if="isCollecting && editingId !== m.id">
-            <button class="msg-action" title="改一下這句話" @click="startEdit(m)">✎</button>
-            <button class="msg-action" title="收回這句話" @click="removeMessage(m.id)">✕</button>
+        <div class="bubble-row" :class="{ 'row-editing': editingId === String(m.id) }">
+          <template v-if="isCollecting && editingId !== String(m.id)">
+            <!-- 問要不要收回時先讓開：不然按它的那一下問句縮回去，它跟著移位，就按空了 -->
+            <button
+              v-if="retractingId !== m.id"
+              class="msg-action"
+              title="改一下這句話"
+              @click="startEdit(m)"
+            >
+              ✎
+            </button>
+            <button
+              class="msg-action"
+              :class="{ asking: retractingId === m.id }"
+              title="收回這句話"
+              @click="retract(m, $event)"
+              @blur="retractingId = null"
+            >
+              {{ retractingId === m.id ? '再按一次，就收回' : '✕' }}
+            </button>
           </template>
           <!-- 改字：泡泡原地變輸入框，不彈視窗——一句打錯的話不值得一個對話框 -->
-          <div v-if="editingId === m.id" class="bubble editing">
+          <div v-if="editingId === String(m.id)" class="bubble editing">
             <img v-if="m.photo_url" class="bubble-photo" :src="m.photo_url" alt="" />
             <textarea
-              :ref="onEditMount"
+              :ref="setEditRef"
               v-model="editText"
               class="edit-input"
               rows="1"
               @input="onEditInput"
-              @keydown="onEditKeydown($event, m)"
+              @keydown="onEditKeydown"
             ></textarea>
             <div class="edit-hint">Enter 改好 · Esc 不改了</div>
           </div>
@@ -388,9 +515,9 @@ function dismissError() {
         <span class="answering-text">{{ answering }}</span>
         <button class="answering-drop" title="不聊這個了" @click="dropAnswering">✕</button>
       </div>
-      <div v-if="photoPreview" class="photo-preview">
-        <img :src="photoPreview" alt="" />
-        <button class="photo-remove" @click="clearPhoto">✕</button>
+      <div v-if="photo" class="photo-preview">
+        <img :src="photo.url" alt="" @error="onPhotoUnreadable" />
+        <button class="photo-remove" title="不附這張了" @click="dropPhoto">✕</button>
       </div>
       <textarea
         ref="textareaRef"
@@ -398,11 +525,10 @@ function dismissError() {
         class="composer-input"
         rows="2"
         placeholder="想說什麼都可以，樹在聽……"
-        @input="autosizeComposer"
         @keydown="onKeydown"
       ></textarea>
       <div class="composer-actions">
-        <button class="photo-btn" title="附一張照片" @click="pickPhoto">📷</button>
+        <button class="photo-btn" title="附一張照片" @click="fileInputRef?.click()">📷</button>
         <input
           ref="fileInputRef"
           type="file"
@@ -416,26 +542,20 @@ function dismissError() {
     <!-- 入夜後把動線縫起來：寫字的地方在下面，收工的按鈕在右上角 -->
     <div v-if="isCollecting" class="composer-hint">
       {{
-        evening && day.messages.length > 0
+        evening && hasWords
           ? '說得差不多了的話，右上角可以種下今天的樹 🌱'
           : '沒有字數要求，寫一句話也可以，什麼都不寫也沒關係。'
       }}
     </div>
 
     <!-- 錯誤（療癒文案） -->
-    <div v-if="errorText" class="error-toast" @click="dismissError">
-      {{ errorText }}
-    </div>
+    <div v-if="error" class="error-toast" @click="error = null">{{ error }}</div>
 
     <!-- 種樹全螢幕畫面 -->
     <div v-if="overlay !== 'none'" class="grow-overlay">
       <!-- 最後一句話陪著等待；日記出來後淡出——話被樹收進日記裡了 -->
-      <div
-        v-if="day.messages.length"
-        class="grow-msg"
-        :class="{ absorbed: overlay === 'done' }"
-      >
-        {{ day.messages[day.messages.length - 1]!.content }}
+      <div v-if="lastWords" class="grow-msg" :class="{ absorbed: overlay === 'done' }">
+        {{ lastWords }}
       </div>
 
       <div class="grow-tree" :class="{ quiet: reduceMotion }">
@@ -477,9 +597,14 @@ function dismissError() {
           這棵樹種好了，今天先到這裡 🌙
         </button>
       </div>
-      <div v-else class="grow-footer ready">
-        <button class="grow-retry" @click="plant">等太久了嗎？再種一次</button>
-      </div>
+    </div>
+  </div>
+
+  <!-- 後端還沒起來、連不上：不留一整頁空白 -->
+  <div v-else-if="loadError" class="page">
+    <div class="load-error">
+      {{ loadError }}
+      <button class="q-btn primary" @click="load">再試一次</button>
     </div>
   </div>
 </template>
@@ -643,6 +768,9 @@ function dismissError() {
   border-radius: 18px 18px 4px 18px;
   font: 400 19px/1.6 var(--sans);
   animation: ts-fade-in 0.4s ease;
+  /* 換行照說的時候的樣子；很長的網址也要折，不撐破版面 */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .bubble-photo {
@@ -665,6 +793,15 @@ function dismissError() {
 
 .bubble-row:hover .msg-action {
   opacity: 1;
+}
+
+.msg-action:focus-visible,
+.msg-action.asking {
+  opacity: 1;
+}
+
+.msg-action.asking {
+  color: var(--accent);
 }
 
 .msg-action:hover {
@@ -946,24 +1083,6 @@ function dismissError() {
   color: var(--ink-mute);
 }
 
-/* 錯誤（療癒文案） */
-.error-toast {
-  position: fixed;
-  bottom: 28px;
-  left: 50%;
-  /* 置中用 translate 個別屬性：ts-fade-in 動的是 transform，寫在 transform 裡會被蓋掉，
-     淡入那 0.4 秒提示會偏右半個寬度 */
-  translate: -50% 0;
-  background: var(--ink);
-  color: var(--bg-card);
-  padding: 12px 26px;
-  border-radius: 20px;
-  font: 500 18px var(--sans);
-  cursor: pointer;
-  animation: ts-fade-in 0.4s ease;
-  z-index: 60;
-}
-
 /* 種樹全螢幕 */
 .grow-overlay {
   position: fixed;
@@ -987,6 +1106,12 @@ function dismissError() {
   font: 400 19px/1.6 var(--sans);
   max-width: 585px;
   transition: opacity 0.8s ease;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* 說得再長也只露前幾行：全放出來的話，樹和收工的按鈕會被推到畫面外 */
+  flex-shrink: 0;
+  max-height: calc(4lh + 28px);
+  overflow: hidden;
 }
 
 /* 保留佔位，樹不會往上跳 */
@@ -1191,12 +1316,11 @@ function dismissError() {
   background: oklch(97% 0.015 80 / 0.28);
 }
 
-.grow-retry {
-  font: 400 17px var(--sans);
-  color: oklch(90% 0.02 80 / 0.6);
-}
-
-.grow-retry:hover {
-  color: oklch(90% 0.02 80);
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font: 400 19px var(--sans);
+  color: var(--ink-mute);
 }
 </style>

@@ -1,26 +1,25 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import { api, ApiError } from '@/api'
+import { api } from '@/api'
+import { effectiveDateOf } from '@/format'
 import type { TodayResponse } from '@/types'
 
 export const useTodayStore = defineStore('today', () => {
   const today = ref<TodayResponse | null>(null)
   const planting = ref(false)
-  const error = ref<string | null>(null)
 
   async function load() {
     today.value = await api.getToday()
   }
 
   async function send(content: string, photo?: File) {
-    error.value = null
-    try {
-      const msg = await api.sendMessage(content, photo)
-      today.value?.messages.push(msg)
-    } catch (e) {
-      error.value = e instanceof ApiError ? e.message : '樹睡著了，等等再來 🌙'
-      throw e
+    const msg = await api.sendMessage(content, photo)
+    // 頁面開著跨過凌晨四點：這句話已經是新的一天的，不能接在昨天的後面
+    if (today.value?.date === effectiveDateOf(new Date(msg.created_at))) {
+      today.value.messages.push(msg)
+    } else {
+      await load()
     }
   }
 
@@ -38,20 +37,17 @@ export const useTodayStore = defineStore('today', () => {
     }
   }
 
+  // 種的是畫面上的那一天，不是「現在」的今天：剛過凌晨四點時兩者差一天
   async function plant() {
-    if (planting.value) return
+    if (planting.value || !today.value) return
     planting.value = true
-    error.value = null
     try {
-      const day = await api.plant()
-      if (today.value) today.value = { ...today.value, ...day }
-    } catch (e) {
-      error.value = e instanceof ApiError ? e.message : '樹睡著了，等等再來 🌙'
-      throw e
+      const day = await api.plantDay(today.value.date)
+      if (today.value?.date === day.date) today.value = { ...today.value, ...day }
     } finally {
       planting.value = false
     }
   }
 
-  return { today, planting, error, load, send, edit, remove, plant }
+  return { today, planting, load, send, edit, remove, plant }
 })

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-import { api } from '@/api'
+import { api, messageOf } from '@/api'
 import EmotionTree from '@/components/EmotionTree.vue'
-import { parseDate } from '@/format'
+import { effectiveDateNow, parseDate } from '@/format'
 import { reduceMotion } from '@/motion'
 import type { Emotion, ReportResponse } from '@/types'
 
@@ -32,7 +32,8 @@ function shortDate(d: Date): string {
 }
 
 const weeks = computed<WeekOption[]>(() => {
-  const current = mondayOf(new Date())
+  // 跟後端同一條換日線：週一凌晨四點前，上一週還沒過完
+  const current = mondayOf(parseDate(effectiveDateNow()))
   const list: WeekOption[] = []
   for (let i = 0; i < 8; i++) {
     const start = new Date(current)
@@ -54,10 +55,12 @@ const ready = computed(() =>
   report.value?.status === 'ready' ? report.value : null,
 )
 const loading = ref(false)
-const failed = ref(false)
-const weekTrees = ref<{ label: string; date: string; emotion: Emotion | null }[]>([])
+const error = ref<string | null>(null)
+const weekTrees = ref<WeekTree[]>([])
 
-async function loadWeekTrees(startKey: string) {
+type WeekTree = { label: string; date: string; emotion: Emotion | null }
+
+async function loadWeekTrees(startKey: string): Promise<WeekTree[]> {
   const start = parseDate(startKey)
   const end = new Date(start)
   end.setDate(end.getDate() + 6)
@@ -73,7 +76,7 @@ async function loadWeekTrees(startKey: string) {
       if (d.status === 'planted' && d.emotion) emotionByDate.set(d.date, d.emotion)
     }
   }
-  weekTrees.value = WEEK_LABELS.map((label, i) => {
+  return WEEK_LABELS.map((label, i) => {
     const d = new Date(start)
     d.setDate(d.getDate() + i)
     const key = toKey(d)
@@ -82,18 +85,26 @@ async function loadWeekTrees(startKey: string) {
 }
 
 async function select(week: WeekOption) {
+  // 這一週已經在整理了，再點一次不用重來
+  if (loading.value && selected.value?.start === week.start) return
   selected.value = week
   report.value = null
-  failed.value = false
+  error.value = null
   loading.value = true
   weekTrees.value = []
   try {
-    const [res] = await Promise.all([api.getReport(week.start), loadWeekTrees(week.start)])
+    const [res, trees] = await Promise.all([
+      api.getReport(week.start),
+      loadWeekTrees(week.start),
+    ])
+    // 等的時候又點了別週：慢回來的這份不能蓋掉現在選的
+    if (selected.value?.start !== week.start) return
     report.value = res
-  } catch {
-    failed.value = true
+    weekTrees.value = trees
+  } catch (e) {
+    if (selected.value?.start === week.start) error.value = messageOf(e)
   } finally {
-    loading.value = false
+    if (selected.value?.start === week.start) loading.value = false
   }
 }
 
@@ -134,7 +145,7 @@ onMounted(() => {
         <div class="loading-text">樹正在幫你整理這一週……</div>
       </div>
 
-      <div v-else-if="failed" class="quiet-card">樹睡著了，等等再來 🌙</div>
+      <div v-else-if="error" class="quiet-card">{{ error }}</div>
 
       <template v-else-if="report">
         <div v-if="report.status === 'growing'" class="quiet-card">

@@ -1,19 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
-import { api } from '@/api'
+import { api, messageOf } from '@/api'
 import EmotionTree from '@/components/EmotionTree.vue'
 import { EMOTION_META } from '@/emotions'
+import { effectiveDateNow } from '@/format'
 import type { Emotion, ForestDay } from '@/types'
 
+const route = useRoute()
 const router = useRouter()
 
-const now = new Date()
-const year = ref(now.getFullYear())
-const month = ref(now.getMonth() + 1)
+// 看到哪個月放在網址上：進去看一天再回來、重新整理，都還停在同一個月
+const currentMonth = effectiveDateNow().slice(0, 7)
+const monthKey = computed(() => {
+  const asked = String(route.query.month ?? '')
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) && asked < currentMonth ? asked : currentMonth
+})
+const year = computed(() => Number(monthKey.value.slice(0, 4)))
+const month = computed(() => Number(monthKey.value.slice(5)))
 const days = ref<ForestDay[]>([])
-const failed = ref(false)
+const loading = ref(true)
+const error = ref<string | null>(null)
 
 const MONTH_NAMES = [
   '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二',
@@ -22,17 +30,12 @@ const MONTH_NAMES = [
 // 對齊格子的排法：leading 以 getDay() 計算，同樣週日起始
 const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六']
 
-const monthKey = computed(
-  () => `${year.value}-${String(month.value).padStart(2, '0')}`,
-)
 const title = computed(() => `${MONTH_NAMES[month.value - 1]}月的森林`)
 // 只數真的種下的樹——沒收尾的日子也在清單裡，但它們不是樹
 const treeCount = computed(
   () => days.value.filter((d) => d.status === 'planted').length,
 )
-const isCurrentMonth = computed(
-  () => year.value === now.getFullYear() && month.value === now.getMonth() + 1,
-)
+const isCurrentMonth = computed(() => monthKey.value === currentMonth)
 
 interface Cell {
   day: number | null
@@ -66,35 +69,41 @@ const cells = computed<Cell[]>(() => {
 })
 
 async function load() {
-  failed.value = false
+  const asked = monthKey.value
+  days.value = []
+  error.value = null
+  loading.value = true
   try {
-    days.value = await api.getMonth(monthKey.value)
-  } catch {
-    days.value = []
-    failed.value = true
+    const res = await api.getMonth(asked)
+    // 翻得快的時候，慢回來的那個月不能蓋掉現在看的
+    if (asked === monthKey.value) days.value = res
+  } catch (e) {
+    if (asked === monthKey.value) error.value = messageOf(e)
+  } finally {
+    if (asked === monthKey.value) loading.value = false
   }
+}
+
+function turnTo(offset: number) {
+  const d = new Date(year.value, month.value - 1 + offset, 1)
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  router.replace({ query: key < currentMonth ? { month: key } : {} })
 }
 
 function prevMonth() {
-  if (month.value === 1) {
-    month.value = 12
-    year.value -= 1
-  } else {
-    month.value -= 1
-  }
+  turnTo(-1)
 }
 
 function nextMonth() {
-  if (isCurrentMonth.value) return
-  if (month.value === 12) {
-    month.value = 1
-    year.value += 1
-  } else {
-    month.value += 1
-  }
+  if (!isCurrentMonth.value) turnTo(1)
 }
 
 function openDay(cell: Cell) {
+  // 今天還沒收尾：回首頁接著說
+  if (cell.stirred && cell.date === effectiveDateNow()) {
+    router.push('/')
+    return
+  }
   if (cell.date && (cell.emotion || cell.stirred)) router.push(`/forest/${cell.date}`)
 }
 
@@ -120,11 +129,12 @@ watch(monthKey, load)
         </div>
         <div class="subtitle">
           {{
-            failed
-              ? '樹睡著了，等等再來 🌙'
-              : treeCount > 0
-                ? `這個月，你在這裡留下了 ${treeCount} 棵樹。`
-                : '這個月的土壤還很安靜。'
+            error ??
+            (treeCount > 0
+              ? `這個月，你在這裡留下了 ${treeCount} 棵樹。`
+              : loading
+                ? '\u00a0'
+                : '這個月的土壤還很安靜。')
           }}
         </div>
       </div>

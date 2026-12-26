@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
-import { api, ApiError } from '@/api'
+import { api, ApiError, messageOf } from '@/api'
 import EmotionTree from '@/components/EmotionTree.vue'
 import { EMOTION_META } from '@/emotions'
-import { formatDateLabel, formatTime } from '@/format'
+import { effectiveDateNow, formatDateLabel, formatTime } from '@/format'
 import type { DayDetail } from '@/types'
 
 const route = useRoute()
+const router = useRouter()
 
 const day = ref<DayDetail | null>(null)
 const notFound = ref(false)
@@ -20,18 +21,43 @@ const emotionMeta = computed(() =>
   day.value?.emotion ? EMOTION_META[day.value.emotion] : null,
 )
 
+// 回森林時停在這一天的那個月，不是每次都跳回本月
+const backTo = computed(() => ({
+  path: '/forest',
+  query: { month: String(route.params.date).slice(0, 7) },
+}))
+
 async function load() {
   day.value = null
   notFound.value = false
   error.value = null
   showMessages.value = false
+  await fetchDay()
+}
+
+async function fetchDay() {
+  const date = String(route.params.date)
   try {
-    day.value = await api.getDay(String(route.params.date))
+    const res = await api.getDay(date)
+    if (date !== route.params.date) return
+    // 今天還沒收尾：能接著寫、能種樹的地方是首頁
+    if (res.date === effectiveDateNow() && res.status !== 'planted') {
+      router.replace('/')
+      return
+    }
+    day.value = res
   } catch (e) {
+    if (date !== route.params.date) return
     if (e instanceof ApiError && e.status === 404) notFound.value = true
-    else error.value = e instanceof ApiError ? e.message : '樹睡著了，等等再來 🌙'
+    else error.value = messageOf(e)
   }
 }
+
+// 補種到一半離開又回來（或另一個分頁按的）：等它長好
+const growTimer = setInterval(() => {
+  if (day.value?.status === 'planting' && !planting.value) fetchDay()
+}, 2_000)
+onUnmounted(() => clearInterval(growTimer))
 
 // 補種：那天忘了按，回來把它種下。過了窗口後端會擋，這裡就不給按鈕。
 async function plantThisDay() {
@@ -41,7 +67,9 @@ async function plantThisDay() {
   try {
     day.value = await api.plantDay(day.value.date)
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : '樹睡著了，等等再來 🌙'
+    error.value = messageOf(e)
+    // 別的分頁已經種下、或窗口剛過：換成現在真正的樣子
+    if (e instanceof ApiError && e.status === 409) await fetchDay()
   } finally {
     planting.value = false
   }
@@ -52,7 +80,7 @@ watch(() => route.params.date, load, { immediate: true })
 
 <template>
   <div class="page">
-    <RouterLink to="/forest" class="back">← 回森林</RouterLink>
+    <RouterLink :to="backTo" class="back">← 回森林</RouterLink>
 
     <div v-if="notFound" class="quiet">這一天還是安靜的土壤。</div>
 
@@ -84,7 +112,9 @@ watch(() => route.params.date, load, { immediate: true })
       <div v-else class="unfinished">
         <div class="quiet">
           {{
-            day.can_plant
+            day.status === 'planting'
+              ? '這一天的樹正在慢慢長大……'
+              : day.can_plant
               ? '這一天的樹還沒種下——還來得及。'
               : '這一天的樹沒有種下。那些話還留在這裡。'
           }}
@@ -257,6 +287,8 @@ watch(() => route.params.date, load, { immediate: true })
   padding: 12px 16px;
   border-radius: 18px 18px 4px 18px;
   font: 400 18px/1.6 var(--sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   max-width: 80%;
   margin-top: 8px;
 }
@@ -273,19 +305,5 @@ watch(() => route.params.date, load, { immediate: true })
   font: 400 14px var(--sans);
   color: var(--ink-mute);
   margin: 2px 4px 0 0;
-}
-
-.error-toast {
-  position: fixed;
-  bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--ink);
-  color: var(--bg-card);
-  padding: 12px 26px;
-  border-radius: 20px;
-  font: 500 18px var(--sans);
-  cursor: pointer;
-  z-index: 60;
 }
 </style>

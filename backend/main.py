@@ -135,11 +135,17 @@ class SPAStaticFiles(StaticFiles):
 
     async def get_response(self, path: str, scope):
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         except StarletteHTTPException as exc:
-            if exc.status_code == 404:
-                return await super().get_response("index.html", scope)
-            raise
+            # assets/ 找不到就是找不到：回 HTML 給要 JS 的瀏覽器，只會壞得更難懂
+            if exc.status_code != 404 or path.startswith("assets"):
+                raise
+            response = await super().get_response("index.html", scope)
+        # 頁面每次都跟這裡確認有沒有新版：不說的話瀏覽器會自己猜能放多久，
+        # 更新重新打包之後，可能好幾天看到的還是舊畫面。assets/ 檔名帶雜湊，不必確認
+        if not path.startswith("assets"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def check_frontend() -> None:
